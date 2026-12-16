@@ -1,0 +1,329 @@
+"""UI building blocks: fonts, panels, text, dialogue and menu scenes."""
+import pygame
+
+from .settings import (SCREEN_W, SCREEN_H, PANEL, BORDER, TEXT, TEXT_LIGHT, HIGHLIGHT, GREEN, YELLOW, RED,
+                       CONFIRM_KEYS, CANCEL_KEYS, UP_KEYS, DOWN_KEYS, LEFT_KEYS, RIGHT_KEYS)
+from .data.types import TYPE_COLORS
+
+_fonts = {}
+
+
+def font(size, bold=False):
+    key = (size, bold)
+    if key not in _fonts:
+        f = pygame.font.Font(None, size)
+        f.set_bold(bold)
+        _fonts[key] = f
+    return _fonts[key]
+
+
+def text(surf, msg, pos, size=28, color=TEXT, shadow=None, center=False, right=False, bold=False):
+    f = font(size, bold)
+    img = f.render(str(msg), True, color)
+    r = img.get_rect()
+    if center:
+        r.center = pos
+    elif right:
+        r.topright = pos
+    else:
+        r.topleft = pos
+    if shadow:
+        surf.blit(f.render(str(msg), True, shadow), r.move(2, 2))
+    surf.blit(img, r)
+    return r
+
+
+def wrap(msg, f, width):
+    lines = []
+    for para in str(msg).split("\n"):
+        words = para.split(" ")
+        cur = ""
+        for w in words:
+            test = (cur + " " + w).strip()
+            if f.size(test)[0] <= width:
+                cur = test
+            else:
+                if cur:
+                    lines.append(cur)
+                cur = w
+        lines.append(cur)
+    return lines
+
+
+def panel(surf, rect, fill=PANEL, border=BORDER, radius=10, width=4):
+    rect = pygame.Rect(rect)
+    shadow = rect.move(4, 4)
+    pygame.draw.rect(surf, (0, 0, 0, 80) if surf.get_flags() & pygame.SRCALPHA else (20, 20, 30), shadow,
+                     border_radius=radius)
+    pygame.draw.rect(surf, fill, rect, border_radius=radius)
+    pygame.draw.rect(surf, border, rect, width, border_radius=radius)
+    inner = rect.inflate(-width * 2 - 2, -width * 2 - 2)
+    pygame.draw.rect(surf, (255, 255, 255), inner, 1, border_radius=max(0, radius - 4))
+    return rect
+
+
+def hp_color(frac):
+    if frac > 0.5:
+        return GREEN
+    if frac > 0.2:
+        return YELLOW
+    return RED
+
+
+def hp_bar(surf, x, y, w, h, frac):
+    frac = max(0.0, min(1.0, frac))
+    pygame.draw.rect(surf, (40, 40, 50), (x - 2, y - 2, w + 4, h + 4), border_radius=4)
+    pygame.draw.rect(surf, (90, 90, 100), (x, y, w, h), border_radius=3)
+    if frac > 0:
+        pygame.draw.rect(surf, hp_color(frac), (x, y, max(2, int(w * frac)), h), border_radius=3)
+
+
+def type_badge(surf, t, x, y, w=74, h=22):
+    col = TYPE_COLORS[t]
+    pygame.draw.rect(surf, col, (x, y, w, h), border_radius=6)
+    pygame.draw.rect(surf, (40, 40, 50), (x, y, w, h), 2, border_radius=6)
+    text(surf, t, (x + w // 2, y + h // 2 + 1), 18, (255, 255, 255), shadow=(40, 40, 50), center=True, bold=True)
+
+
+def cursor(surf, x, y, t=0):
+    import math
+    off = int(math.sin(t * 8) * 2)
+    pygame.draw.polygon(surf, (232, 92, 72), [(x + off, y - 7), (x + 10 + off, y), (x + off, y + 7)])
+
+
+def is_key(event, keys):
+    return event.type == pygame.KEYDOWN and event.key in keys
+
+
+# ---------------------------------------------------------------------------
+class Scene:
+    opaque = True
+
+    def __init__(self, game):
+        self.game = game
+        self.on_close = None
+        self.t = 0.0
+
+    def handle(self, event):
+        pass
+
+    def update(self, dt):
+        self.t += dt
+
+    def draw(self, surf):
+        pass
+
+    def close(self, result=None):
+        self.game.pop(self, result)
+
+
+class Dialogue(Scene):
+    """Typewriter text box. Optional choices shown after the last page."""
+    opaque = False
+    LINES = 3
+
+    def __init__(self, game, msg, speaker=None, choices=None, cancel_index=None, auto=None):
+        super().__init__(game)
+        self.speaker = speaker
+        self.choices = choices
+        self.cancel_index = cancel_index if cancel_index is not None else (len(choices) - 1 if choices else None)
+        self.auto = auto
+        f = font(30)
+        self.pages = []
+        for block in str(msg).split("\n\n"):
+            lines = wrap(block, f, SCREEN_W - 120)
+            for i in range(0, len(lines), self.LINES):
+                self.pages.append(lines[i:i + self.LINES])
+        self.page = 0
+        self.chars = 0.0
+        self.sel = 0
+        self.choosing = False
+
+    def _page_len(self):
+        return sum(len(l) for l in self.pages[self.page])
+
+    def update(self, dt):
+        super().update(dt)
+        if not self.choosing:
+            speed = 90 if not pygame.key.get_pressed()[pygame.K_z] else 240
+            self.chars = min(self._page_len(), self.chars + dt * speed)
+            if self.auto is not None and self.chars >= self._page_len():
+                self.auto -= dt
+                if self.auto <= 0:
+                    self._advance()
+
+    def _advance(self):
+        if self.chars < self._page_len():
+            self.chars = self._page_len()
+            return
+        if self.page < len(self.pages) - 1:
+            self.page += 1
+            self.chars = 0
+            self.game.sfx("blip")
+            return
+        if self.choices:
+            self.choosing = True
+            return
+        self.game.sfx("blip")
+        self.close(None)
+
+    def handle(self, event):
+        if self.choosing:
+            if is_key(event, UP_KEYS):
+                self.sel = (self.sel - 1) % len(self.choices)
+                self.game.sfx("move")
+            elif is_key(event, DOWN_KEYS):
+                self.sel = (self.sel + 1) % len(self.choices)
+                self.game.sfx("move")
+            elif is_key(event, CONFIRM_KEYS):
+                self.game.sfx("blip")
+                self.close(self.sel)
+            elif is_key(event, CANCEL_KEYS) and self.cancel_index is not None:
+                self.close(self.cancel_index)
+        elif is_key(event, CONFIRM_KEYS) or is_key(event, CANCEL_KEYS):
+            self._advance()
+
+    def draw(self, surf):
+        box = pygame.Rect(30, SCREEN_H - 170, SCREEN_W - 60, 150)
+        panel(surf, box)
+        if self.speaker:
+            w = font(26, True).size(self.speaker)[0] + 30
+            tag = pygame.Rect(box.x + 20, box.y - 30, w, 36)
+            panel(surf, tag, fill=(58, 66, 96), border=(30, 34, 52), radius=8, width=3)
+            text(surf, self.speaker, (tag.x + 15, tag.y + 9), 26, TEXT_LIGHT, bold=True)
+        remaining = int(self.chars)
+        y = box.y + 22
+        for line in self.pages[self.page]:
+            shown = line[:max(0, remaining)]
+            remaining -= len(line)
+            text(surf, shown, (box.x + 30, y), 30, TEXT)
+            y += 36
+        if self.chars >= self._page_len() and not self.choosing:
+            import math
+            off = int(abs(math.sin(self.t * 5)) * 4)
+            pygame.draw.polygon(surf, (232, 92, 72), [(box.right - 36, box.bottom - 28 + off),
+                                                      (box.right - 22, box.bottom - 28 + off),
+                                                      (box.right - 29, box.bottom - 20 + off)])
+        if self.choosing:
+            f = font(30)
+            w = max(f.size(c)[0] for c in self.choices) + 70
+            h = len(self.choices) * 40 + 24
+            r = pygame.Rect(box.right - w, box.y - h - 10, w, h)
+            panel(surf, r)
+            for i, c in enumerate(self.choices):
+                text(surf, c, (r.x + 40, r.y + 16 + i * 40), 30)
+                if i == self.sel:
+                    cursor(surf, r.x + 16, r.y + 27 + i * 40, self.t)
+
+
+class Menu(Scene):
+    """Simple vertical list menu. Returns index or None on cancel."""
+    opaque = False
+
+    def __init__(self, game, options, pos=None, width=None, title=None, sel=0, cancel=True, info=None):
+        super().__init__(game)
+        self.options = options
+        self.sel = sel
+        self.cancel = cancel
+        self.title = title
+        self.info = info
+        f = font(30)
+        self.w = width or max(f.size(o)[0] for o in options) + 80
+        self.h = len(options) * 42 + 28 + (40 if title else 0)
+        if pos is None:
+            pos = (SCREEN_W - self.w - 30, 30)
+        self.rect = pygame.Rect(pos[0], pos[1], self.w, self.h)
+
+    def handle(self, event):
+        if is_key(event, UP_KEYS):
+            self.sel = (self.sel - 1) % len(self.options)
+            self.game.sfx("move")
+        elif is_key(event, DOWN_KEYS):
+            self.sel = (self.sel + 1) % len(self.options)
+            self.game.sfx("move")
+        elif is_key(event, CONFIRM_KEYS):
+            self.game.sfx("blip")
+            self.close(self.sel)
+        elif is_key(event, CANCEL_KEYS) and self.cancel:
+            self.close(None)
+
+    def draw(self, surf):
+        panel(surf, self.rect)
+        y = self.rect.y + 16
+        if self.title:
+            text(surf, self.title, (self.rect.x + 20, y), 28, (90, 96, 130), bold=True)
+            y += 40
+        for i, o in enumerate(self.options):
+            text(surf, o, (self.rect.x + 44, y + 4), 30)
+            if i == self.sel:
+                cursor(surf, self.rect.x + 20, y + 15, self.t)
+            y += 42
+        if self.info:
+            msg = self.info(self.sel)
+            if msg:
+                r = pygame.Rect(30, SCREEN_H - 130, SCREEN_W - 60, 100)
+                panel(surf, r)
+                for i, line in enumerate(wrap(msg, font(28), r.w - 40)[:2]):
+                    text(surf, line, (r.x + 20, r.y + 20 + i * 32), 28)
+
+
+class Fade(Scene):
+    """Fade to black, run a callback at the darkest point, fade back."""
+    opaque = False
+
+    def __init__(self, game, mid_callback=None, duration=0.5, color=(0, 0, 0), hold=0.0):
+        super().__init__(game)
+        self.cb = mid_callback
+        self.d = duration
+        self.color = color
+        self.hold = hold
+        self.fired = False
+
+    def update(self, dt):
+        super().update(dt)
+        half = self.d / 2
+        if self.t >= half and not self.fired:
+            self.fired = True
+            if self.cb:
+                self.cb()
+        if self.t >= self.d + self.hold:
+            self.close()
+
+    def draw(self, surf):
+        half = self.d / 2
+        if self.t < half:
+            a = self.t / half
+        elif self.t < half + self.hold:
+            a = 1
+        else:
+            a = max(0.0, 1 - (self.t - half - self.hold) / half)
+        ov = pygame.Surface((SCREEN_W, SCREEN_H))
+        ov.fill(self.color)
+        ov.set_alpha(int(255 * a))
+        surf.blit(ov, (0, 0))
+
+
+class Notice(Scene):
+    """Big centred banner (e.g. area name / Sigil earned)."""
+    opaque = False
+
+    def __init__(self, game, msg, duration=1.6):
+        super().__init__(game)
+        self.msg = msg
+        self.d = duration
+
+    def update(self, dt):
+        super().update(dt)
+        if self.t > self.d:
+            self.close()
+
+    def handle(self, event):
+        pass
+
+    def draw(self, surf):
+        a = min(1, self.t * 4, (self.d - self.t) * 4)
+        w = font(36, True).size(self.msg)[0] + 60
+        r = pygame.Rect(0, 0, w, 60)
+        r.midtop = (SCREEN_W // 2, int(-60 + 90 * a))
+        panel(surf, r, fill=(44, 52, 74), border=HIGHLIGHT)
+        text(surf, self.msg, r.center, 36, TEXT_LIGHT, center=True, bold=True)
