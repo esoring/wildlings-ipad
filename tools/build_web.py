@@ -44,6 +44,19 @@ SEARCH_META = ('    <meta name="claude:search" content="Wildlings: Shards of Riv
                'Explore towns and wild areas, catch and train creatures, battle trainers and a rival. '
                'Played with a keyboard: arrow keys to move, Z to confirm, X or M for the menu.">\n')
 
+# In Safari the start screen only unlocks on a mouse "click", which a hardware
+# keyboard (or some trackpads) never sends. Any key press, tap or pointer press
+# now counts too; listening in the capture phase means the canvas cannot swallow it.
+START_UNLOCK = """    <script>
+    (function () {
+        function unlock() { if (window.MM && !window.MM.UME) window.MM.UME = 1; }
+        ["keydown", "pointerdown", "mousedown", "touchend", "click"].forEach(function (ev) {
+            window.addEventListener(ev, unlock, true);
+        });
+    })();
+    </script>
+"""
+
 PYGPI_PATCH = '''
 # Wildlings: read the package index shipped next to the game instead of
 # pygame-web.github.io, so the page works where other hosts are blocked.
@@ -110,7 +123,10 @@ def main():
     # a doctype and a short description, which some page hosts require
     if not html.lstrip().lower().startswith("<!doctype"):
         html = "<!DOCTYPE html>\n" + html
-    html = replace_once(html, "    <title>Wildlings</title>\n", "    <title>Wildlings</title>\n" + SEARCH_META, "title")
+    html = replace_once(html, "    <title>Wildlings</title>\n",
+                        "    <title>Wildlings</title>\n" + SEARCH_META + START_UNLOCK, "title")
+    html = replace_once(html, 'fnt.render("Ready to start !", True, "blue")',
+                        'fnt.render("Press any key to start", True, "blue")', "start prompt")
     (SITE / "index.html").write_text(html)
 
     rc = SITE / "cdn" / "cpythonrc.py"

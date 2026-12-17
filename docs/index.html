@@ -170,7 +170,7 @@ async def custom_site():
 
         # now make a prompt
         fnt = pygame.sysfont.SysFont("freesans",  uy(80) )
-        prompt = fnt.render("Ready to start !", True, "blue")
+        prompt = fnt.render("Press any key to start", True, "blue")
         pg_bar(track.len)
         screen.blit(prompt, ( marginx+ ux(80), marginy - uy(10) ) )
         compose()
@@ -251,6 +251,14 @@ config = {
 
     <title>Wildlings</title>
     <meta name="claude:search" content="Wildlings: Shards of Rivalry, a 2D pixel-art creature-collecting adventure written in Python and pygame, running in the browser. Explore towns and wild areas, catch and train creatures, battle trainers and a rival. Played with a keyboard: arrow keys to move, Z to confirm, X or M for the menu.">
+    <script>
+    (function () {
+        function unlock() { if (window.MM && !window.MM.UME) window.MM.UME = 1; }
+        ["keydown", "pointerdown", "mousedown", "touchend", "click"].forEach(function (ev) {
+            window.addEventListener(ev, unlock, true);
+        });
+    })();
+    </script>
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
