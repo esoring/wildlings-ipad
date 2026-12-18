@@ -1,5 +1,9 @@
 # Wildlings: Shards of Rivalry (browser / iPad edition)
 
+> **Wildlings 2.0** is here: play it at <https://esoring.github.io/wildlings-ipad/v2/>. Its code is
+> in the [`v2/`](v2/) folder, with its own README. This page describes the beta, which stays
+> playable at <https://esoring.github.io/wildlings-ipad/>.
+
 This is a copy of the desktop game adjusted to run in a web browser, for example Safari on an iPad
 with a hardware keyboard. It still runs on a computer exactly like the original.
 

@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 savegame.json
 savegame.json.tmp
+wildlings2_save.json
+wildlings2_save.json.tmp
