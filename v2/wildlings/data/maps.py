@@ -259,10 +259,14 @@ def mossveil_forest():
             _npc("fern", 34, 9, "ranger", "left", trainer="fern", sight=3,
                  intro="The forest is restless lately. Show me you respect it!",
                  after="Strange people in dark cloaks have been seen in the woods..."),
-            _npc("vesper_forest", 19, 3, "vesper", "right", show_if=["beat_rook2"], hide_if=["vesper1"]),
-            _npc("rook_forest", 22, 3, "rook", "left", show_if=["beat_rook2"], hide_if=["vesper1"]),
+            _npc("vesper_forest", 19, 3, "vesper", "right", script="forest_vesper", show_if=["beat_rook2"],
+                 hide_if=["vesper1"]),
+            _npc("rook_forest", 22, 3, "rook", "left", script="forest_vesper", show_if=["beat_rook2"],
+                 hide_if=["vesper1"]),
         ],
-        "triggers": [{"tiles": [(20, 6), (21, 6)], "script": "forest_vesper", "if": ["beat_rook2"],
+        # Row 5 (x 17-23) is the only way into the clearing where Rook and Vesper stand, from the
+        # forest and from the north exit alike, so the scene cannot be walked around.
+        "triggers": [{"tiles": [(x, 5) for x in range(17, 24)], "script": "forest_vesper", "if": ["beat_rook2"],
                       "unless": ["vesper1"]}],
     }
 
@@ -374,9 +378,12 @@ def brightwater_city():
         ],
         "triggers": [
             {"tiles": [(23, 2), (24, 2)], "script": "gate_block", "unless": ["gate_open"]},
-            {"tiles": [(23, 37), (24, 37), (2, 19), (2, 20), (45, 19), (45, 20), (23, 5), (24, 5), (23, 14), (24, 14),
-                       (23, 25), (24, 25), (17, 19), (17, 20), (30, 19), (30, 20)],
-             "script": "rook_city", "if": ["sigils_2"], "unless": ["beat_rook3"]},
+        ],
+        # Rook finds you on your first step anywhere in the city once you hold two Sigils: walking in,
+        # leaving a building (Juno's Sigil can be the second one) or landing with the Skyglider. After a
+        # loss he waits at his spot (rook_city_on) for a rematch instead.
+        "step_scripts": [
+            {"script": "rook_city", "if": ["sigils_2"], "unless": ["beat_rook3", "rook_city_on"]},
         ],
     }
 

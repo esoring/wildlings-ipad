@@ -559,6 +559,12 @@ class Overworld(Scene):
                     from .story import SCRIPTS
                     self.run_script(SCRIPTS[trig["script"]](self, None))
                     return
+        # scripts that start on any step in this map
+        for trig in self.map.spec.get("step_scripts", []):
+            if st.cond(trig.get("if"), trig.get("unless")):
+                from .story import SCRIPTS
+                self.run_script(SCRIPTS[trig["script"]](self, None))
+                return
         # trainers
         for n in self.npcs:
             s = n.spec

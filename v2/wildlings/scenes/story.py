@@ -134,22 +134,45 @@ def rook_meadow(ow, npc):
     yield ("flag", "beat_rook2")
 
 
+def _clear_steps(ow, npc_id, *options):
+    """The first step string (e.g. "luu") that keeps the NPC off the player's tile, and off the
+    follower's too where one of the options allows it."""
+    n = ow.npc(npc_id)
+    me, pet = (ow.player.x, ow.player.y), (ow.follower.x, ow.follower.y)
+
+    def tiles(steps):
+        x, y, out = n.x, n.y, set()
+        for c in steps:
+            dx, dy = DIRS[{"u": "up", "d": "down", "l": "left", "r": "right"}[c]]
+            x, y = x + dx, y + dy
+            out.add((x, y))
+        return out
+    for avoid in ({me, pet}, {me}):
+        for steps in options:
+            if not avoid & tiles(steps):
+                return steps
+    return options[0]
+
+
 def forest_vesper(ow, npc):
+    # Runs when you step into their clearing from either side, or talk to one of them.
+    yield ("face", "vesper_forest", "right")
+    yield ("face", "rook_forest", "left")
     yield say("...Lost to that child again, didn't you? Talent like yours shouldn't be wasted on losing, boy.",
               VESPER)
     yield say("I'll beat {player} next time. I just need more training.", ROOK)
     yield say("Training. How quaint. The Umbral Shard sleeping in the Shadow Ruins could give you power "
               "no Warden could match. All you'd have to do is... help me wake it.", VESPER)
-    yield ("face", "vesper_forest", "down")
+    yield ("face_each_other", "vesper_forest")
     yield say("Oh? We have company. Your little friend, I presume?\n\n"
               "Think about my offer, Rook. When you are ready, the Eclipse Circle will find you.", VESPER)
     yield ("flash", (40, 0, 60))
     yield ("hide", "vesper_forest")
-    yield ("face", "rook_forest", "down")
+    yield ("face_each_other", "rook_forest")
     yield say("...What are you staring at? It's none of your business, {player}!", ROOK)
     yield say("So what if you beat me twice? I'll catch up. I ALWAYS catch up.\n\n"
               "Brightwater is just north of here. See you there - if you can keep up!", ROOK)
-    yield ("move", "rook_forest", "luu")
+    yield ("move", "rook_forest", _clear_steps(ow, "rook_forest", "luu", "ulu"))
     yield ("hide", "rook_forest")
     yield ("flag", "vesper1")
 
@@ -184,11 +207,13 @@ def _beside_player(ow, npc_id):
 
 def rook_city(ow, npc):
     yield ("flag", "rook_city_on")
-    n, d, dist = _beside_player(ow, "rook_city")
-    if d:
-        yield ("face", "player", d)
-        if dist > 1:
-            yield ("move", "rook_city", {"up": "d", "down": "u", "left": "r", "right": "l"}[d] * (dist - 1))
+    if npc is None:
+        # he runs up to you; for a rematch you talk to him, so he is already beside you
+        n, d, dist = _beside_player(ow, "rook_city")
+        if d:
+            yield ("face", "player", d)
+            if dist > 1:
+                yield ("move", "rook_city", {"up": "d", "down": "u", "left": "r", "right": "l"}[d] * (dist - 1))
     yield ("exclaim", "rook_city")
     yield ("face_each_other", "rook_city")
     yield say("{player}! Two Sigils, huh? Same as me. Guess the Wardens here go easy on everybody.", ROOK)
