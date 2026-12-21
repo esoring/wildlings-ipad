@@ -3,6 +3,9 @@
 > **Wildlings 2.0** is here: play it at <https://esoring.github.io/wildlings-ipad/v2/>. Its code is
 > in the [`v2/`](v2/) folder, with its own README. This page describes the beta, which stays
 > playable at <https://esoring.github.io/wildlings-ipad/>.
+>
+> **Wildlings 2.0 Touch**, for phones and tablets without a keyboard, is at
+> <https://esoring.github.io/wildlings-ipad/touch/>; its code is in the [`touch/`](touch/) folder.
 
 This is a copy of the desktop game adjusted to run in a web browser, for example Safari on an iPad
 with a hardware keyboard. It still runs on a computer exactly like the original.
