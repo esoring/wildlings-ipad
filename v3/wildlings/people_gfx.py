@@ -161,6 +161,7 @@ def walker(look, d="down", anim="idle", t=0.0, phase=None, tint=None):
 
 def portrait(look, mood="neutral", size=None, flip=False):
     a = anims(look, "f")
+    mood = "wow" if mood == "surprised" else mood
     s, _, _ = frame(look, "f", a.get(mood, a["neutral"])[0], flip)
     if size and size != s.get_width():
         key = (_resolve(look), "pf", mood, size, flip)

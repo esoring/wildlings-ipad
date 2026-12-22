@@ -63,3 +63,10 @@ def delete(key):
             os.remove(_path(key))
     except Exception:
         pass
+
+
+def available():
+    """Can anything be stored here at all?"""
+    ok = save("probe", "1")
+    delete("probe")
+    return ok

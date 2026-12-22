@@ -32,6 +32,7 @@ class Draw:
         self.foot_n = 0
         self.prints = []                  # footprints: x, y, t, colour, direction
         self.flakes = 0.0
+        self.talk_k, self.talk_t = 0.0, 0.0   # the picture moves up while somebody speaks
 
     # ------------------------------------------------------------------ preparation
     def build_statics(self):
@@ -84,6 +85,12 @@ class Draw:
         self.cam_off[1] += (gy - self.cam_off[1]) * k
         if not self.cam_goal and abs(self.cam_off[0]) + abs(self.cam_off[1]) < 1.5:
             self.cam_off = [0.0, 0.0]
+        if isinstance(self.game.top, ui.Dialogue):
+            self.talk_t = 0.7
+        self.talk_t = self.talk_t - dt if self.script else min(0.0, self.talk_t) if self.game.top is self else self.talk_t
+        self.talk_k += ((1.0 if self.talk_t > 0 else 0.0) - self.talk_k) * min(1.0, dt * 6)
+        if self.talk_k < 0.004 and self.talk_t <= 0:
+            self.talk_k = 0.0
         old = self.view_at
         self.view_at = self.camera()
         if self.area.outdoor:
@@ -124,6 +131,8 @@ class Draw:
         vx, vy, vw, vh = (v * TILE for v in self.area.view)
         x = vx + (vw - SCREEN_W) / 2 if vw <= SCREEN_W else max(vx, min(vx + vw - SCREEN_W, x))
         y = vy + (vh - SCREEN_H) / 2 if vh <= SCREEN_H else max(vy, min(vy + vh - SCREEN_H, y))
+        if self.talk_k:                       # whoever is looked at stays above the text box
+            y += self.talk_k * max(0.0, py + self.cam_off[1] - y - (330 if self.area.kind == "room" else 372))
         if self.shake > 0 and settings.opt["shake"]:
             x += random.uniform(-5, 5) * min(1, self.shake * 3)
             y += random.uniform(-4, 4) * min(1, self.shake * 3)
@@ -172,7 +181,7 @@ class Draw:
         self.hot = []
         a, m = self.area, self.area.map
         cx, cy = self.view_at
-        if a.kind == "room" or a.view[2] * TILE < SCREEN_W or a.view[3] * TILE < SCREEN_H:
+        if a.kind == "room" or a.view[2] * TILE < SCREEN_W or a.view[3] * TILE < SCREEN_H or self.talk_k and a.kind != "world":
             surf.fill((14, 14, 24))
         m.draw(surf, cx, cy)
         for x, y, t, col, d in self.prints:

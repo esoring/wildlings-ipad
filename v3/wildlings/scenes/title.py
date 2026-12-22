@@ -1,310 +1,428 @@
-"""Title screen and name entry."""
+"""The title: a parade of Wildlings through the seasons, three adventures to continue, and the start of a new one."""
 import math
+import random
 
 import pygame
 
-from .. import sprites, touch
-from ..settings import SCREEN_W, SCREEN_H, TEXT, TEXT_LIGHT, HIGHLIGHT, CONFIRM_KEYS, CANCEL_KEYS, UP_KEYS, DOWN_KEYS
-from ..state import State, WEB
-from ..ui import Scene, Dialogue, Fade, panel, text, font, cursor, is_key
+from .. import audio, creature_gfx, fx, icons, mapart, people_gfx, places, state, store, ui
+from ..data.region import PLACES, ZONES
+from ..data.species import LEGENDARY, SPECIES
+from ..settings import SCREEN_H, SCREEN_W, TITLE, opt
+from ..ui import DIM, EDGE, GOLD, INK, OFF, Scene, text
 
-PARADE = ["Emberkit", "Puddlet", "Sproutle", "Zapling", "Fluffin", "Lumimote", "Peeplet", "Magmite", "Frostling",
-          "Wispur", "Bubblop", "Pebblit", "Aetherion"]
+SCENES = ["meadow0", "coast", "forest1", "meadow2", "city", "snow", "desert", "refrain", "volcano", "sea"]
+HOLD = 13.0
+TIPS = ["Pet your partner now and then. It fights better for friends.", "Wildlings you surprise from behind lose their first turn.", "Fire and Wind together make a *Firestorm*. Try other pairs, too!",
+        "Some Wildlings only come out at night, in the rain or in one season.", "Rustling grass hides something. Usually something good.", "Every Haven has a *nestbox* for friends who don't fit into the team.",
+        "Press the map key at any time, wherever you are.", "A friend who travels with you fights beside you.", "Harmony grows when you hit where it hurts. Save it for a *Crescendo*.",
+        "The shop in every town sells something the others don't have.", "Sneak up on shy Wildlings by holding the back button.", "People have day jobs. Whoever you are looking for may be somewhere else at night."]
+
+
+def _letters(word, px, top, low, rim=(34, 28, 62), glow=(255, 255, 255)):
+    """Big letters with a colour gradient, a light upper edge and a dark outline."""
+    import os
+    f = pygame.font.Font(os.path.join(ui.FONT_DIR, "jersey25.ttf"), px)
+    out = []
+    for ch in word:
+        m = f.render(ch, False, (255, 255, 255)).convert_alpha()
+        w, h = m.get_size()
+        g = pygame.Surface((w, h), pygame.SRCALPHA)
+        for y in range(h):
+            k = max(0.0, min(1.0, (y - h * 0.2) / (h * 0.62)))
+            k = 0.0 if k < 0.06 else k
+            g.fill(tuple(int(a + (b - a) * k) for a, b in zip(top, low)) + (255,), (0, y, w, 1))
+        g.blit(m, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+        shape = pygame.mask.from_surface(m, 100)
+        dark, light = shape.to_surface(setcolor=rim + (255,), unsetcolor=(0, 0, 0, 0)), shape.to_surface(setcolor=glow + (255,), unsetcolor=(0, 0, 0, 0))
+        n = max(2, px // 22)
+        s = pygame.Surface((w + n * 4, h + n * 5), pygame.SRCALPHA)
+        for dx in range(-n, n + 1):
+            for dy in range(-n, n + 3):
+                if abs(dx) + abs(dy) <= n + 2:
+                    s.blit(dark, (n * 2 + dx, n * 2 + dy))
+        s.blit(light, (n * 2, n * 2 - max(1, n // 3)))
+        s.blit(g, (n * 2, n * 2 + max(1, n // 3)))
+        out.append((s, w))
+    return out, f.get_height()
 
 
 class Title(Scene):
-    def __init__(self, game):
+    pause_clock = True
+
+    def __init__(self, game, quick=False):
         super().__init__(game)
-        self.has_save = State.exists()
-        self.options = (["Continue"] if self.has_save else []) + ["New Game", "Controls"] + ([] if WEB else ["Quit"])
-        self.sel = 0
+        from .. import story
+        story.load_all()
+        game.state = None
+        game.overworld = None
+        self.big, self.bh = _letters("Wildlings", 118, (255, 246, 190), (255, 150, 62))
+        self.sub, self.sh = _letters("The Stolen Song", 44, (246, 240, 255), (186, 160, 255), (40, 26, 84))
+        self.scene_i = random.randrange(len(SCENES)) if quick else 0
+        self.scene_t = 0.0
+        self.pic, self.old_pic = fx.backdrop(SCENES[self.scene_i]), None
+        self.parade = []
+        self.next = 0.2
+        self.weather = fx.Weather("clear")
+        self.slots = None
+        self.i = 0
+        self.mode = "slots" if quick else "press"
+        self.heist = 9.0
+        self.gone = False                    # has the thief taken the letter?
+        self.tip = random.choice(TIPS)
+        if quick:
+            self.look_up()
         game.music("title")
 
-    def handle(self, event):
-        if self.t < 0.3:
-            # In the browser the key that started the page is still queued (and any pressed while
-            # loading); without this it would pick Continue / New Game before the title is seen.
-            return
-        if is_key(event, UP_KEYS):
-            self.sel = (self.sel - 1) % len(self.options)
-            self.game.sfx("move")
-        elif is_key(event, DOWN_KEYS):
-            self.sel = (self.sel + 1) % len(self.options)
-            self.game.sfx("move")
-        elif is_key(event, CONFIRM_KEYS):
-            self.game.sfx("blip")
-            self.pick(self.options[self.sel])
+    # ---------------------------------------------------------------- slots
+    def look_up(self):
+        self.slots = [state.slot_meta(n) for n in state.SLOTS]
+        last = max((s["saved"] for s in self.slots if s), default=0)
+        self.i = next((i for i, s in enumerate(self.slots) if s and s["saved"] == last), 0)
 
-    def option_panel(self):
-        return pygame.Rect(SCREEN_W // 2 - 150, 250, 300, len(self.options) * 48 + 30)
+    def key(self, e):
+        if self.mode == "press":
+            self.wake()
+            return True
+        return False
+
+    def wake(self):
+        if self.t < 0.3:
+            return
+        audio.init()
+        self.game.music("title")
+        self.sfx("ok")
+        self.mode = "slots"
+        self.look_up()
+        if not store.available() and self.game.stack[-1] is self:
+            self.game.push(ui.Dialogue(self.game, "This browser does not let the game store anything. You can play, but your adventure will not be kept. Usually it helps to leave *private browsing*."))
+
+    def act(self, a):
+        if self.mode == "press":
+            self.wake()
+            return
+        if a in ("left", "right") and self.i < 3:
+            self.i = (self.i + (1 if a == "right" else -1)) % 3
+            self.sfx("move")
+        elif a in ("left", "right"):
+            self.i = 3 + (self.i - 3 + (1 if a == "right" else -1)) % 2
+            self.sfx("move")
+        elif a == "down" and self.i < 3:
+            self.i = 3 + (self.i > 1)
+            self.sfx("move")
+        elif a == "up" and self.i >= 3:
+            self.i = 0 if self.i == 3 else 2
+            self.sfx("move")
+        elif a == "a":
+            self.choose(self.i)
+        elif a == "menu":
+            self.choose(3)
+
+    wants_menu = True
 
     def tap(self, pos):
-        if self.t < 0.3:
+        if self.mode == "press":
+            self.wake()
+            return True
+        return super().tap(pos)
+
+    def choose(self, i):
+        self.i = i
+        if i == 3:
+            from .menu import Options
+            self.sfx("ok")
+            self.game.push(Options(self.game))
+        elif i == 4:
+            self.sfx("ok")
+            self.game.push(ui.Dialogue(self.game, ["*%s* was made with Python and pygame-ce. Every picture, every tune and every Wildling was made for this game." % TITLE,
+                                                   "Lettering: *Jersey* by Sarah Cadigan-Fried (SIL Open Font License).", "Thank you for playing. Say hello to a Fluffin from me!"]))
+        elif self.slots[i]:
+            self.sfx("ok")
+            m = self.slots[i]
+
+            def done(k):
+                if k == 0:
+                    self.load(i + 1)
+                elif k == 1:
+                    self.copy(i)
+                elif k == 2:
+                    self.erase(i)
+            free = any(s is None for s in self.slots)
+            self.game.push(ui.Menu(self.game, [("Continue", "save", True), ("Copy", "swap", free), ("Erase", "undo", True)], title=m["name"]), done)
+        else:
+            self.sfx("ok")
+            NewGame(self.game, i + 1).begin()
+
+    def copy(self, i):
+        j = next(k for k, s in enumerate(self.slots) if s is None)
+        for k in ("slot%d", "slot%d_meta"):
+            raw = store.load(k % (i + 1))
+            if raw:
+                store.save(k % (j + 1), raw)
+        self.look_up()
+        self.i = j
+        self.sfx("item")
+
+    def erase(self, i):
+        def sure(k):
+            if k == 1:
+                state.erase(i + 1)
+                self.sfx("poof")
+                self.look_up()
+                self.i = i
+        self.game.push(ui.Dialogue(self.game, "Really erase the adventure of *%s*? It cannot be brought back." % self.slots[i]["name"], choices=["No, keep it", "Erase it"], cancel=0), sure)
+
+    def load(self, slot):
+        st = state.State.load(slot)
+        if not st:
+            self.game.push(ui.Dialogue(self.game, "This adventure cannot be read."))
             return
-        r = self.option_panel()
-        for i, o in enumerate(self.options):
-            if touch.hit((r.x, r.y + 12 + i * 48, r.w, 48), pos, 4):
-                self.sel = i
-                self.game.sfx("blip")
-                self.pick(o)
-                return
-
-    def pick(self, opt):
-        g = self.game
-        if opt == "Continue":
-            try:
-                g.state = State.load()
-            except Exception as e:  # corrupted save
-                g.push(Dialogue(g, "The save file could not be loaded:\n%s" % e))
-                return
-            self.start()
-        elif opt == "New Game":
-            g.push(NameEntry(g), self.named)
-        elif opt == "Controls":
-            g.push(Dialogue(g, "Walk: tap the spot you want to reach, or use the D-pad. RUN switches running "
-                               "on and off. Tap people and signs to talk to them.\n\n"
-                               "A or a tap: talk, confirm.   B: back.   MENU: the menu.   MAP: the Region Map.\n\n"
-                               "In lists, battles and shops: tap something to look at it, tap it again to use it. "
-                               "Slide long lists to scroll.\n\n"
-                               "A keyboard works too: arrow keys, Z, X, Shift and M.\n\n"
-                               "Walk through tall grass to find wild Wildlings. Weaken them, then throw a Bond Orb!\n"
-                               "Earn the eight Warden Sigils and stop your rival before the Umbral Shard consumes him."))
-        elif opt == "Quit":
-            g.running = False
-
-    def named(self, name):
-        if not name:
-            return
-        self.game.state = State(name)
-        self.start(new=True)
-
-    def start(self, new=False):
-        g = self.game
 
         def go():
-            from .overworld import Overworld
-            ow = Overworld(g)
-            g.replace_all(ow)
-            if new:
-                from .story import new_game_intro
-                ow.run_script(new_game_intro(ow))
-        g.push(Fade(g, go, 0.8))
+            from .overworld import start
+            start(self.game, st)
+        audio.stop_music()
+        self.game.push(ui.Fade(self.game, go, "iris", 0.5))
+
+    # ---------------------------------------------------------------- the parade
+    def update(self, dt):
+        super().update(dt)
+        self.scene_t += dt
+        if self.scene_t > HOLD:
+            self.scene_t = 0.0
+            self.scene_i = (self.scene_i + 1) % len(SCENES)
+            self.old_pic, self.pic = self.pic, fx.backdrop(SCENES[self.scene_i])
+            self.weather = fx.Weather({"snow": "snow", "forest1": "clear"}.get(SCENES[self.scene_i], "clear"))
+            self.tip = random.choice(TIPS)
+        if self.scene_t > 1.4:
+            self.old_pic = None
+        self.weather.update(dt)
+        self.next -= dt
+        if self.next <= 0 and len(self.parade) < 6:
+            self.next = random.uniform(1.5, 2.6)
+            row = random.randrange(3)
+            if random.random() < 0.16:
+                self.parade.append([None, random.choice(("player", "tamsin", "orrin", "sailor", "girl", "boy", "dancer", "scout")), -70.0, row, random.uniform(92, 110), random.random() * 9])
+            else:
+                sp = random.choice([s for s in SPECIES if s not in LEGENDARY])
+                self.parade.append([sp, random.random() < 0.06, -110.0, row, random.uniform(64, 120), random.random() * 9])
+        for p in self.parade:
+            p[2] += p[4] * dt
+            p[5] += dt
+        self.parade = [p for p in self.parade if p[2] < SCREEN_W + 120]
+        self.heist -= dt
+        if self.heist < -7.5:
+            self.gone = not self.gone
+            self.heist = 11.0
 
     def draw(self, surf):
-        surf.blit(sprites.battle_bg("meadow", (SCREEN_W, SCREEN_H)), (0, 0))
-        # parade
-        for i, sp in enumerate(PARADE):
-            x = (i * 170 - self.t * 60) % (len(PARADE) * 170) - 120
-            y = 420 + int(abs(math.sin(self.t * 4 + i)) * -14)
-            img = sprites.creature(sp, 144, flip=False)
-            sh = pygame.Surface((70, 12), pygame.SRCALPHA)
-            pygame.draw.ellipse(sh, (20, 40, 20, 60), sh.get_rect())
-            surf.blit(sh, (x + 37, 551))
-            surf.blit(img, (x, y))
-        # logo
-        bob = int(math.sin(self.t * 2) * 6)
-        for dx, dy in ((4, 4), (-2, -2), (2, -2), (-2, 2), (2, 2)):
-            col = (40, 30, 60) if (dx, dy) != (4, 4) else (20, 20, 30)
-            text(surf, "WILDLINGS", (SCREEN_W // 2 + dx, 120 + bob + dy), 120, col, center=True, bold=True)
-        text(surf, "WILDLINGS", (SCREEN_W // 2, 120 + bob), 120, HIGHLIGHT, center=True, bold=True)
-        text(surf, "~ Shards of Rivalry ~", (SCREEN_W // 2, 195 + bob), 40, (255, 255, 255), shadow=(40, 30, 60),
-             center=True, bold=True)
-        # version 2.0 seal, tilted, beside the logo
-        seal = pygame.Surface((112, 112), pygame.SRCALPHA)
-        pts = []
-        for k in range(24):
-            ang = k * math.pi / 12
-            rr = 54 if k % 2 == 0 else 46
-            pts.append((56 + math.cos(ang) * rr, 56 + math.sin(ang) * rr))
-        pygame.draw.polygon(seal, (40, 30, 60), [(x + 3, y + 3) for x, y in pts])
-        pygame.draw.polygon(seal, (232, 92, 72), pts)
-        pygame.draw.circle(seal, (255, 236, 200), (56, 56), 38, 3)
-        text(seal, "2.0", (56, 48), 44, (255, 255, 255), shadow=(120, 30, 30), center=True, bold=True)
-        text(seal, "TOUCH", (56, 80), 17, (255, 236, 200), center=True, bold=True)
-        seal = pygame.transform.rotozoom(seal, 14 + math.sin(self.t * 3) * 4, 1.0)
-        surf.blit(seal, seal.get_rect(center=(SCREEN_W // 2 + 330, 92 + bob)))
-        r = self.option_panel()
-        panel(surf, r)
-        for i, o in enumerate(self.options):
-            text(surf, o, (r.x + 70, r.y + 20 + i * 48), 34, TEXT, bold=(i == self.sel))
-            if i == self.sel:
-                cursor(surf, r.x + 40, r.y + 33 + i * 48, self.t)
-        text(surf, "A creature-collecting adventure  -  made with Python & pygame", (SCREEN_W // 2, SCREEN_H - 24),
-             22, (40, 50, 70), center=True)
+        self.hot = []
+        surf.blit(self.pic, (-20 + int(math.sin(self.t * 0.12) * 18), 0))
+        if self.old_pic:
+            self.old_pic.set_alpha(int(255 * (1 - self.scene_t / 1.4)))
+            surf.blit(self.old_pic, (-20 + int(math.sin(self.t * 0.12) * 18), 0))
+        slots = self.mode == "slots"
+        for p in sorted(self.parade, key=lambda p: p[3]):
+            y = 398 + p[3] * 52 if not slots else 330 + p[3] * 10
+            if p[0] is None:
+                k = 1.5
+                s, dx, dy = people_gfx.walker(p[1], "right", "walk", p[5], phase=p[5] * 1.8 % 1)
+                s2 = pygame.transform.scale(s, (int(s.get_width() * k), int(s.get_height() * k)))
+                s2.set_colorkey(s.get_colorkey())
+                fx.shadow(surf, int(p[2]), y, 20, 7, 70)
+                surf.blit(s2, (p[2] + dx * k, y + dy * k))
+            else:
+                s, dx, dy = creature_gfx.mini(p[0], "walk", p[5], p[1], True)
+                s2 = pygame.transform.scale(s, (s.get_width() * 3 // 2, s.get_height() * 3 // 2))
+                s2.set_colorkey(s.get_colorkey())
+                fx.shadow(surf, int(p[2]), y, 30, 9, 70)
+                surf.blit(s2, (p[2] + dx * 1.5, y + dy * 1.5))
+        self.weather.draw(surf)
+        self.draw_logo(surf, 8 if slots else 46)
+        if self.mode == "press":
+            if self.t % 1.1 < 0.75:
+                ui.panel(surf, (SCREEN_W // 2 - 190, 556, 380, 46), "glass", False)
+                text(surf, "Press any key or tap", (SCREEN_W // 2, 563), "l", INK, "center", shadow=EDGE)
+        else:
+            self.draw_slots(surf)
+
+    def draw_logo(self, surf, y):
+        t = self.t
+        w = sum(a[1] + 3 for a in self.big)
+        x = (SCREEN_W - w) // 2
+        for i, (s, lw) in enumerate(self.big):
+            k = min(1.0, max(0.0, t * 2.2 - i * 0.14))
+            k = 1 - (1 - k) ** 3
+            surf.blit(s, (x - 10, y - int((1 - k) * 220) + int(math.sin(t * 1.9 + i * 0.7) * 5)))
+            x += lw + 3
+        # the second line, and somebody who cannot keep the fingers off it
+        w = sum(a[1] + 1 for a in self.sub) + 0
+        x0 = x = (SCREEN_W - w) // 2 + 40
+        yy = y + 112
+        k = min(1.0, max(0.0, (t - 1.5) * 1.6))
+        if k <= 0:
+            return
+        h = self.heist
+        steal = 6                             # the "o" in "Stolen"
+        xs = []
+        for i, (s, lw) in enumerate(self.sub):
+            xs.append(x)
+            x += lw + 1
+        tx = xs[steal]
+        run = -h * 150 - 60 if h < 0 else None
+        px = x0 - 160 + run if run is not None else None
+        there = px is not None and px > tx - 6
+        for i, (s, lw) in enumerate(self.sub):
+            if i == steal and (self.gone and not there or not self.gone and there):
+                continue
+            s.set_alpha(int(255 * k))
+            surf.blit(s, (xs[i] - 4, yy + int(math.sin(t * 1.9 + i * 0.45) * 2)))
+        if px is not None and px < SCREEN_W + 60:
+            s, dx, dy = people_gfx.walker("rubato", "right", "run", t, phase=t * 2.9 % 1)
+            fy = yy + 16
+            if self.gone != there:            # carries the letter: on the way with it, or bringing it back
+                o = self.sub[steal][0]
+                o.set_alpha(255)
+                surf.blit(o, (px - o.get_width() // 2, fy + dy - 26 + int(math.sin(t * 16) * 2)))
+            surf.blit(s, (px + dx, fy + dy))
+        badge = pygame.Rect(xs[-1] + self.sub[-1][1] + 14, yy + 12, 50, 30)
+        if t > 2.4:
+            ui.panel(surf, badge, "gold", False)
+            text(surf, "3.0", (badge.centerx, badge.y + 1), "l", INK, "center", shadow=(120, 70, 20))
+
+    def draw_slots(self, surf):
+        for i in range(3):
+            m = self.slots[i]
+            r = pygame.Rect(24 + i * 308, 196 + 160, 296, 208)
+            on = self.i == i
+            ui.panel(surf, r, "pick" if on else "window")
+            self.zone(r, lambda i=i: self.choose(i))
+            if not m:
+                icons.draw(surf, "star", (r.centerx - 24, r.y + 48), 48, not on)
+                text(surf, "New adventure", (r.centerx, r.y + 108), "l", INK if on else DIM, "center", shadow=EDGE)
+                continue
+            f = face(m["look"], 58)
+            surf.blit(f, (r.x + 10, r.y + 10))
+            text(surf, m["name"], (r.x + 86, r.y + 8), "l", GOLD if on else INK, shadow=EDGE, max_w=196)
+            text(surf, "Day %d,  %d:%02d h" % (m["day"], m["time"] // 3600, m["time"] // 60 % 60), (r.x + 86, r.y + 38), "s", DIM)
+            icons.draw(surf, "flag", (r.x + 82, r.y + 58), 18)
+            text(surf, place_of(m), (r.x + 104, r.y + 57), "s", INK, max_w=184)
+            for k in range(8):
+                icons.draw(surf, "chime" if k < m["chimes"] else "chime_off", (r.x + 12 + k * 26, r.y + 84), 24)
+            text(surf, "%d : %d" % tuple(m["score"]), (r.right - 14, r.y + 87), "s", GOLD, "right")
+            for k, (sp, lv, rare) in enumerate(m["team"][:6]):
+                x, y = r.x + 8 + (k % 6) * 47, r.y + 116
+                ic = creature_gfx.icon(sp, 44, rare)
+                surf.blit(ic, (x, y))
+                text(surf, str(lv), (x + 22, y + 44), "s", DIM, "center")
+            icons.draw(surf, "dex", (r.x + 12, r.bottom - 28), 20)
+            text(surf, "%d befriended" % m["caught"], (r.x + 36, r.bottom - 27), "s", DIM)
+            text(surf, "%d stories" % m["done"], (r.right - 14, r.bottom - 27), "s", DIM, "right")
+        ui.button(surf, self, pygame.Rect(24, 578, 176, 42), "Options", lambda: self.choose(3), on=self.i == 3, icon="gear")
+        ui.button(surf, self, pygame.Rect(208, 578, 176, 42), "About", lambda: self.choose(4), on=self.i == 4, icon="heart")
+        ui.panel(surf, (396, 578, 540, 42), "glass", False)
+        ui.paragraph(surf, self.tip, (410, 589, 516), "s", INK)
 
 
-class NameEntry(Scene):
-    """Name your hero: tap the letters on the screen keyboard, pick them with the pad
-    (D-pad and A, B deletes), or type on a real keyboard."""
-    MAX = 10
-    # rows of (label, width in key units); every row is 10 units wide
-    ROWS = [[(c, 1) for c in "1234567890"], [(c, 1) for c in "ABCDEFGHIJ"], [(c, 1) for c in "KLMNOPQRST"],
-            [(c, 1) for c in "UVWXYZ-'"] + [("SPACE", 2)], [("Aa", 2), ("DEL", 4), ("OK", 4)]]
-    KW, KH, GAP = 66, 50, 6
-    PANEL = pygame.Rect(100, 30, 760, 570)
+def face(look, size):
+    old = dict(people_gfx.player)
+    people_gfx.set_player(**look)
+    s = mapart.face("player", size, ring=(214, 212, 240))
+    people_gfx.set_player(**old)
+    return s
 
-    def __init__(self, game):
+
+def place_of(m):
+    z = m["place"]
+    if z == "world":
+        return "Lirien"
+    if z in PLACES:
+        return PLACES[z]["name"]
+    if z in ZONES:
+        return ZONES[z][0]
+    if z.startswith("undersong"):
+        return "The Undersong"
+    if z in places.CAVES:
+        return places.CAVES[z]["name"]
+    p = z.split("/")[0]
+    return PLACES[p]["name"] if p in PLACES else "Lirien"
+
+
+class NewGame:
+    """Look, name and difficulty of a new adventure."""
+
+    def __init__(self, game, slot):
+        self.game = game
+        self.st = state.State("Kit")
+        self.st.slot = slot
+
+    def begin(self):
+        from .looks import LookEditor
+        self.game.push(LookEditor(self.game, self.st.look, "Who are you?", True), self.named)
+
+    def named(self, look):
+        if look is None:
+            return
+        from .entry import TextEntry
+        self.game.push(TextEntry(self.game, "What is your name?", self.st.name, 10, False, ["Kit", "Robin", "Noa", "Mika", "Sam", "Lou"]), self.level)
+
+    def level(self, name):
+        if name is None:
+            self.begin()
+            return
+        self.st.name = name
+        self.game.push(Level(self.game, self.st), self.go)
+
+    def go(self, r):
+        if r is None:
+            self.named(self.st.look)
+            return
+        st = self.st
+        st.map, st.x, st.y, st.dir = "ferry", 12, 14, "up"
+        st.clock = 21 * 60.0 + 20
+        opt["seen_title"] = 1
+
+        def start():
+            from .overworld import start
+            start(self.game, st, True)
+        audio.stop_music()
+        self.game.push(ui.Fade(self.game, start, "iris", 0.7, hold=0.3))
+
+
+class Level(Scene):
+    """How hard shall it be?"""
+    opaque = False
+
+    def __init__(self, game, st):
         super().__init__(game)
-        self.name = ""
-        # Browsers do not always deliver TEXTINPUT events, so typed letters are
-        # also taken from KEYDOWN; a TEXTINPUT that repeats one is skipped.
-        self.has_textinput = False
-        self.pending = None
-        self.lower = False          # letters after the first are small, like on a phone
-        self.cur = (1, 0)           # row and key of the pad cursor
-        pygame.key.start_text_input()
+        self.st, self.i = st, 1
 
-    # ---- the screen keyboard ----
-    def keys(self):
-        """[(row, index, label, rect)] for every key."""
-        x0 = (SCREEN_W - (10 * self.KW + 9 * self.GAP)) // 2
-        y0 = self.PANEL.y + 178
-        out = []
-        for r, row in enumerate(self.ROWS):
-            u = 0
-            for k, (label, w) in enumerate(row):
-                rect = pygame.Rect(x0 + u * (self.KW + self.GAP), y0 + r * (self.KH + self.GAP),
-                                   w * self.KW + (w - 1) * self.GAP, self.KH)
-                out.append((r, k, label, rect))
-                u += w
-        return out
+    def act(self, a):
+        if a in ("up", "down"):
+            self.i = (self.i + (1 if a == "down" else -1)) % 3
+            self.sfx("move")
+        elif a == "a":
+            self.pick(self.i)
+        elif a == "b":
+            self.sfx("back")
+            self.close(None)
 
-    def shown(self, label):
-        return label.lower() if self.lower and len(label) == 1 and label.isalpha() else label
-
-    def press_key(self, label):
-        if label == "Aa":
-            self.lower = not self.lower
-            self.game.sfx("move")
-        elif label == "DEL":
-            if self.name:
-                self.name = self.name[:-1]
-                self.lower = bool(self.name) and not self.name.endswith(" ")
-                self.game.sfx("move")
-            else:
-                self.game.sfx("bump")
-        elif label == "OK":
-            self.finish()
-        else:
-            ch = " " if label == "SPACE" else self.shown(label)
-            if len(self.name) < self.MAX and (self.name or ch != " "):
-                self.name += ch
-                self.lower = not self.name.endswith(" ")
-                self.game.sfx("blip")
-            else:
-                self.game.sfx("bump")
-
-    def finish(self):
-        if self.name.strip():
-            self.game.sfx("blip")
-            self.close(self.name.strip())
-        else:
-            self.game.sfx("bump")
-
-    def move_cursor(self, dr, dk):
-        r, k = self.cur
-        if dk:
-            k = (k + dk) % len(self.ROWS[r])
-        else:
-            # keep roughly the same column when changing rows
-            mid = sum(w for _, w in self.ROWS[r][:k]) + self.ROWS[r][k][1] / 2
-            r = (r + dr) % len(self.ROWS)
-            u, k = 0, 0
-            for i, (_, w) in enumerate(self.ROWS[r]):
-                if u <= mid < u + w:
-                    k = i
-                    break
-                u += w
-            else:
-                k = len(self.ROWS[r]) - 1
-        self.cur = (r, k)
-        self.game.sfx("move")
-
-    def tap(self, pos):
-        for r, k, label, rect in self.keys():
-            if touch.hit(rect, pos, self.GAP // 2):
-                self.cur = (r, k)
-                self.press_key(label)
-                return
-
-    # ---- keyboard and pad ----
-    def _add(self, text_in):
-        for ch in text_in:
-            if (ch.isalnum() or ch in " -_'") and len(self.name) < self.MAX:
-                self.name += ch
-
-    def handle(self, event):
-        arrows = {pygame.K_UP: (-1, 0), pygame.K_DOWN: (1, 0), pygame.K_LEFT: (0, -1), pygame.K_RIGHT: (0, 1)}
-        if event.type == pygame.KEYDOWN and event.key in arrows:
-            self.move_cursor(*arrows[event.key])
-            return
-        if getattr(event, "pad", False):
-            if event.type != pygame.KEYDOWN:
-                return
-            if event.key == pygame.K_z:                 # A: press the key under the cursor
-                r, k = self.cur
-                self.press_key(self.ROWS[r][k][0])
-            elif event.key == pygame.K_x:               # B: delete, or go back when empty
-                if self.name:
-                    self.press_key("DEL")
-                else:
-                    self.close(None)
-            elif event.key == pygame.K_ESCAPE:
-                self.close(None)
-            return
-        if event.type == pygame.TEXTINPUT:
-            self.has_textinput = True
-            if self.pending is not None and event.text == self.pending:
-                self.pending = None
-                return
-            self._add(event.text)
-        elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_BACKSPACE:
-                if not self.name:
-                    self.close(None)   # iPad keyboards often have no Esc key
-                    return
-                self.name = self.name[:-1]
-            elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                if self.name.strip():
-                    self.game.sfx("blip")
-                    self.close(self.name.strip())
-            elif event.key == pygame.K_ESCAPE:
-                self.close(None)
-            elif not self.has_textinput and getattr(event, "unicode", ""):
-                before = self.name
-                self._add(event.unicode)
-                if self.name != before:
-                    self.pending = event.unicode
-
-    def close(self, result=None):
-        pygame.key.stop_text_input()
-        super().close(result)
+    def pick(self, i):
+        from .menu import LEVELS
+        self.st.difficulty = LEVELS[i][0]
+        self.sfx("ok")
+        self.close(True)
 
     def draw(self, surf):
-        surf.blit(sprites.battle_bg("meadow", (SCREEN_W, SCREEN_H)), (0, 0))
-        r = self.PANEL
-        panel(surf, r)
-        img = pygame.transform.scale(sprites.person("player", "down", 0), (112, 112))
-        surf.blit(img, (r.x + 26, r.y + 16))
-        text(surf, "What is your name?", (r.x + 160, r.y + 24), 40, TEXT, bold=True)
-        box = pygame.Rect(r.x + 160, r.y + 76, 420, 60)
-        pygame.draw.rect(surf, (255, 255, 255), box, border_radius=8)
-        pygame.draw.rect(surf, (58, 66, 96), box, 3, border_radius=8)
-        caret = "_" if int(self.t * 2) % 2 == 0 else " "
-        text(surf, self.name + caret, (box.x + 20, box.y + 12), 44, TEXT, bold=True)
-        text(surf, "%d/%d" % (len(self.name), self.MAX), (box.right + 14, box.y + 20), 24, (120, 120, 140))
-        for row, k, label, rect in self.keys():
-            special = label in ("Aa", "DEL", "OK", "SPACE")
-            fill = (232, 92, 72) if label == "OK" else ((214, 220, 238) if special else (240, 242, 250))
-            pygame.draw.rect(surf, fill, rect, border_radius=9)
-            on = (row, k) == self.cur
-            pygame.draw.rect(surf, (232, 92, 72) if on and label != "OK" else (58, 66, 96), rect, 3 if on else 2,
-                             border_radius=9)
-            shown = {"Aa": "abc" if not self.lower else "ABC"}.get(label, self.shown(label))
-            col = (255, 255, 255) if label == "OK" else TEXT
-            text(surf, shown, rect.center, 24 if special else 30, col, center=True, bold=True)
-        y = self.PANEL.bottom - 76
-        text(surf, "Tap the letters, then OK. A keyboard works too.", (SCREEN_W // 2, y), 24, (100, 100, 120),
-             center=True)
-        text(surf, "D-pad and A pick letters, B deletes; B on an empty name goes back.", (SCREEN_W // 2, y + 30),
-             22, (120, 120, 140), center=True)
+        from .menu import LEVELS
+        self.hot = []
+        ui.dim(surf, 120)
+        q = ui.window(surf, pygame.Rect(170, 130, 620, 380), "How shall it be?", "shield", self)
+        for i, (k, n, d) in enumerate(LEVELS):
+            r = pygame.Rect(q.x, q.y + i * 82, q.w, 74)
+            ui.panel(surf, r, "pick" if i == self.i else "row", False)
+            icons.draw(surf, ("heart", "star", "crown")[i], (r.x + 14, r.y + 18), 38)
+            text(surf, n, (r.x + 68, r.y + 8), "l", GOLD if i == self.i else INK, shadow=EDGE)
+            ui.paragraph(surf, d, (r.x + 68, r.y + 40, r.w - 80), "s", INK if i == self.i else DIM)
+            self.zone(r, lambda i=i: self.pick(i))
+        text(surf, "You can change this at any time.", (q.x + 2, q.bottom - 22), "s", OFF)
+        ui.hints(surf, self, [("a", "Choose"), ("b", "Back")], q.right, q.bottom - 26, "right")
