@@ -160,7 +160,7 @@ def later(s):
 
 def beast(species, d, moves):
     def make(s):
-        c = Creature(species, int(s.level()) + d, smart=True, rare=False)
+        c = Creature(species, int(s.level(d)), smart=True, rare=False)
         c.set_moves(moves)
         return encounters.Team("", [c], wild=True)
     return make
@@ -277,7 +277,7 @@ def f_winter(s):
             orrin| Then we will fight it together. That is what one has brothers for. {player}! In four-four time! ... No? Then just *go*!
         """)
     r = yield from s.battle([beast("Lyrawyn", 4, ["Glacier Storm", "Aether Lance", "Tempest", "Healing Song"])(s)], ["orrin"], size=(2, 1), music="finale", backdrop="refrain", kind="boss", coins=0, before=[("", None, "*Third movement. Twenty winters.*")],
-                            boss=dict(hp=2.3, acts=2, shield=5, calm=True, phases=[dict(at=0.95, text="Snow is falling in the hall. It is falling upwards.", weather="snow"),
+                            boss=dict(hp=2.0, acts=2, shield=5, calm=True, phases=[dict(at=0.95, text="Snow is falling in the hall. It is falling upwards.", weather="snow"),
                                                                                   dict(at=0.6, text="Your hands are getting stiff. Then somebody behind you begins to *clap*. Quite slowly. It is Largo.", shield=3, help=0.35),
                                                                                   dict(at=0.3, text="Now all of them are clapping. Basil is beating the soup pot. Sordina is calling your name, much too loudly and in the wrong key!", weather="sunny", stat={"mag": -1, "spd": -1}, help=0.6)],
                                       end="Lyrawyn sinks down until her feathers touch the floor."))

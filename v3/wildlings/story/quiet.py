@@ -508,9 +508,9 @@ def b4_ferrox(s):
         ? Why? / (Duck.)
         @shake 1.0
     """)
-    big = Creature("Ferrox", int(s.level()) + 3, smart=True, rare=False)
+    big = Creature("Ferrox", int(s.level(3)), smart=True, rare=False)
     r = yield from s.battle([encounters.Team("", [big], wild=True)], WITH, size=(2, 1), music="boss", backdrop="cave", kind="boss", coins=0,
-                            boss=dict(hp=2.8, acts=2, shield=3, calm=True, phases=[dict(at=0.55, text="The Mute on its horn gets a crack! For the first time Ferrox hears its own roar, and is startled by it.", shield=3, stat={"def": 1}),
+                            boss=dict(hp=2.0, acts=2, shield=3, calm=True, phases=[dict(at=0.55, text="The Mute on its horn gets a crack! For the first time Ferrox hears its own roar, and is startled by it.", shield=3, stat={"def": 1}),
                                                                                   dict(at=0.2, text="The Mute flies off! Far away, small voices are calling.", stat={"atk": -2})],
                                       end="Ferrox stands still. It listens."))
     if r != "win":
@@ -626,9 +626,10 @@ def b5_vern(s):
     sung = s.has("C2_done")
     if sung:
         yield from s.tell("You remember the *Spring Verse* from the heart of the tree. You hum it as well as you can. One of Vernalope's ears turns towards you.")
-    c = Creature("Vernalope", int(s.level()) + 4, smart=True, rare=False)
+    c = Creature("Vernalope", int(s.level(2)), smart=True, rare=False)
+    c.set_moves(["Mind Ripple", "Keen Leaf", "Quick Strike", "Frost Breath"])       # no spores: with two actions a round everybody would sleep for good
     r = yield from s.battle([encounters.Team("", [c], wild=True)], WITH, size=(2, 1), music="boss", backdrop="ice", kind="boss", coins=0,
-                            boss=dict(hp=2.2 if sung else 2.8, acts=1 if sung else 2, shield=3, calm=True, phases=[dict(at=0.6, text="A bud opens between its antlers. It looks at it as if it had forgotten what that is.", shield=3, weather="snow"),
+                            boss=dict(hp=1.8 if sung else 2.0, acts=1 if sung else 2, shield=3, calm=True, phases=[dict(at=0.6, text="A bud opens between its antlers. It looks at it as if it had forgotten what that is.", shield=3, weather="snow"),
                                                                                        dict(at=0.25, text="The ice on its back cracks. Underneath it is green!", weather="sunny", help=0.3)],
                                       end="Vernalope stands still and takes a very deep breath."))
     if r != "win":
@@ -874,7 +875,7 @@ def b7_hall(s):
         juniper| I was. Do you know what I miss least? The quiet. ... Let us through.
         hush2| We can't. If the Metronome does not start, then it was all for nothing. All that quiet.
     """)
-    r = yield from s.battle([s.team("hush1", ["Duskmoth", "Dillo", "Echowing"], 0, ai=3), s.team("hush2", ["Phantorch", "Mossnail", "Mystrix"], 0, ai=3)], ["juniper"], size=(2, 2), music="boss", backdrop="hush")
+    r = yield from s.battle([s.team("hush1", ["Gloomoth", "Dillo", "Echowing"], 0, ai=3), s.team("hush2", ["Wispur", "Mossnail", "Hootle"], 0, ai=3)], ["juniper"], size=(2, 2), music="boss", backdrop="hush")
     if r != "win":
         return "stay"
     yield from s.talk("""
@@ -897,7 +898,7 @@ def b7_coda(s):
         ? Yes. / But that was one door. Not a whole land.
     """)
     yield from s.say("coda", "Then you know what you are asking of me." if i == 0 else "... No. It was only one door.", mood="sad")
-    r = yield from s.battle([s.team("coda", ["Mystrix", "Shellmoss", "Phantorch", "Noctifox"], 2, ai=3, crescendo=True)], WITH, size=(2, 2), music="boss", backdrop="hush", before=[("Coda", "coda", "One last time. Then it is over, one way or another.")])
+    r = yield from s.battle([s.team("coda", ["Hootle", "Mossnail", "Wispur", "Noctifox"], 2, ai=3, crescendo=True)], WITH, size=(2, 2), music="boss", backdrop="hush", before=[("Coda", "coda", "One last time. Then it is over, one way or another.")])
     if r != "win":
         return "stay"
     yield from s.talk("""
@@ -954,7 +955,7 @@ def b8_sordina(s):
             ? No. / I'm sorry.
             sordina| Then I shall conduct one last time.
         """)
-    r = yield from s.battle([s.team("sordina", ["Auralis", "Mystrix", "Viperath", "Carillune", "Noctifox"], 3, ai=3, crescendo=True, talks={"last": "This is the last movement. Then it will be quiet."})], WITH, size=(2, 2), music="boss", backdrop="hush",
+    r = yield from s.battle([s.team("sordina", ["Hootle", "Hissling", "Chimlet", "Duskit", "Auralis"], 2, ai=3, crescendo=True, talks={"last": "This is the last movement. Then it will be quiet."})], WITH, size=(2, 2), music="boss", backdrop="hush",
                             before=[("Maestra Sordina", "sordina", "Quietly, please. From the beginning.")], coins=2000)
     if r != "win":
         return "stay"
@@ -978,9 +979,9 @@ def b8_null(s):
     ow.dark_goal = 0.45
     yield from s.walk("player", "24,14")
     ow.player.dir = "up"
-    c = Creature("Nullaby", int(s.level()) + 5, smart=True, rare=False)
+    c = Creature("Nullaby", int(s.level(3)), smart=True, rare=False)
     r = yield from s.battle([encounters.Team("", [c], wild=True)], WITH, size=(2, 1), music="boss", backdrop="hush", kind="boss", coins=0,
-                            boss=dict(hp=3.0, acts=2, shield=4, calm=True, phases=[dict(at=0.66, text="The silence grows. You can see Tamsin shouting, but you cannot hear her.", shield=3, stat={"mag": 1}),
+                            boss=dict(hp=1.25, acts=2, shield=3, calm=True, phases=[dict(at=0.66, text="The silence grows. You can see Tamsin shouting, but you cannot hear her.", shield=3, stat={"mag": 1}),
                                                                                   dict(at=0.33, text="Nullaby is trembling. It is not angry. It is *frightened*. It has no idea how to stop.", stat={"mag": -1, "def": -1}, help=0.4)],
                                       end="Nullaby sits down. It cannot go on."))
     if r != "win":

@@ -47,7 +47,8 @@ class Fighter:
         self.chain = 0                      # Braces in a row
         self.last = None                    # name of its last move
         self.boss = boss
-        self.scale = boss.get("hp", 1.0) if boss else 1.0
+        self.young = min(1.0, 0.55 + c.level / 100)     # legends are grown up from the start, the teams they meet early are not
+        self.scale = boss.get("hp", 1.0) * self.young if boss else 1.0
         self.acts = boss.get("acts", 1) if boss else 1
         self.shield = self.shield_max = boss.get("shield", 0) if boss else 0
         self.phase = 0
@@ -563,6 +564,8 @@ class Battle:
             v *= R.CRIT * f.held.get("critdmg", 1.0)
         if spread:
             v *= 0.8
+        if f.boss:
+            v *= R.BOSS[f.acts] * f.young
         foe, own = DIFFICULTY[self.difficulty]
         v *= foe if f.side == 1 else own
         v *= roll if roll is not None else self.rng.uniform(0.88, 1.0)
@@ -607,9 +610,11 @@ class Battle:
         if p:
             k *= p.ab.get("shield", 1.0)
         if g.shield > 0:
-            k *= 0.45
+            k *= 0.55
         if g.dazed:
             k *= 1.3
+        if g.boss and self.round > R.TIRED:
+            k *= 1 + 0.15 * (self.round - R.TIRED)
         return k
 
     def crit_chance(self, f, m):
@@ -1015,6 +1020,8 @@ class Battle:
                     self.place[s][p] = f
 
     def _end_of_round(self):
+        if self.round == R.TIRED and self.boss and self.boss["_in"]:
+            self.say("%s is getting tired." % self.place[1][0].name)
         if self.weather_turns:
             self.weather_turns -= 1
             if self.weather_turns == 0 and self.weather != self.base_weather:

@@ -390,6 +390,10 @@ class TeamScreen(Scene):
                 text(surf, best or "no duo combo", (x, q.y + 52), "s", (150, 230, 150) if best else OFF, max_w=150)
                 ui.hearts(surf, min(5, n // 6), x, q.y + 74)
                 x += 172
+        if st.eggs:
+            left = min(e[1] for e in st.eggs)
+            icons.draw(surf, "egg", (r.x, r.bottom - 30), 26)
+            text(surf, "%d egg%s: %s" % (len(st.eggs), "s" * (len(st.eggs) > 1), "something knocks from inside!" if left < 60 else "it moves now and then" if left < 250 else "warm, and very quiet"), (r.x + 32, r.bottom - 24), "s", GOLD if left < 60 else DIM)
         ui.hints(surf, self, [("a", "Choose"), ("l", "Quick healing"), ("r", "Teams"), ("b", "Back")], r.right, r.bottom - 26, "right")
 
 

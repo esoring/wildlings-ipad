@@ -1107,7 +1107,7 @@ def springs_vol(s):
     s.shake(0.8)
     s.sfx("roar")
     yield from s.tell("That was perhaps a little abrupt. It is awake. It has got out of bed on the wrong side, and its bed is *lava*.")
-    r = yield from s.battle([encounters.Team("", [Creature("Volcadon", int(s.level()) + 1, smart=True, rare=False)], wild=True)], ally(s), size=(2, 1), kind="boss", music="boss", backdrop="volcano", coins=0,
+    r = yield from s.battle([encounters.Team("", [Creature("Volcadon", int(s.level(1)), smart=True, rare=False)], wild=True)], ally(s), size=(2, 1), kind="boss", music="boss", backdrop="volcano", coins=0,
                             boss=dict(hp=2.0, acts=1, calm=True, end="%s yawns. It has forgotten why it was angry.", phases=[dict(at=0.5, text="It is stamping its feet! The ground gets hot!", stat={"atk": 1})]))
     if r != "win":
         s.actor("vol").asleep = True

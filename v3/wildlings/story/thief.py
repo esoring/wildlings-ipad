@@ -30,7 +30,7 @@ def a1_card(s):
     if i:
         yield from s.say("maren", "Then practise. The lake is not going anywhere.")
         return "stay"
-    ok = yield from warden(s, "maren", ["Ottide", "Padshell", "Lotlet", "Starlet"], 2, 2, "Do not fight against the water. Nobody ever has, not successfully.")
+    ok = yield from warden(s, "maren", ["Ottide", "Padshell", "Starlet"], 2, 1, "Do not fight against the water. Nobody ever has, not successfully.")
     if not ok:
         return "stay"
     yield from s.talk("""
@@ -187,7 +187,7 @@ def a2_twins(s):
     i = yield from s.ask("barley", "We always fight as a pair. We tried it separately once. We kept asking each other what to do. Ready?", ["Ready!", "Not yet"], 1)
     if i:
         return "stay"
-    r = yield from s.battle([s.team("barley", ["Fluffin", "Whiskit", "Sproutle"][:2 + bool(ally(s))], 1, ai=3, crescendo=True), s.team("rye", ["Budlet", "Fawnlet", "Nibbit"][:2 + bool(ally(s))], 1, ai=3, crescendo=True)],
+    r = yield from s.battle([s.team("barley", ["Fluffin", "Whiskit"], 0, ai=3, crescendo=True), s.team("rye", ["Budlet", "Fawnlet"], 0, ai=3, crescendo=True)],
                             ally(s), size=(2, 2), music="boss", before=[("Barley", "barley", "I distract them!"), ("Rye", "rye", "You always say that out loud.")])
     if r != "win":
         return "stay"
@@ -773,9 +773,9 @@ def a5_mine(s):
         rubato:surprised| On its foot. Definitely its foot.
         rubato:happy| Side by side, {player}? It has become a kind of tradition!
     """)
-    big = Creature("Bouldrum", int(s.level()) + 3, smart=True, rare=False)
+    big = Creature("Bouldrum", int(s.level(2)), smart=True, rare=False)
     r = yield from s.battle([encounters.Team("", [big], wild=True)], ["rubato"], size=(2, 1), music="boss", backdrop="cave", kind="boss", coins=0,
-                            boss=dict(hp=2.6, acts=2, shield=3, phases=[dict(at=0.5, text="The mountain shakes itself. Stones rain from the ceiling!", stat={"atk": 1}, shield=2)],
+                            boss=dict(hp=2.2, acts=2, shield=3, phases=[dict(at=0.5, text="The mountain shakes itself. Stones rain from the ceiling!", stat={"atk": 1}, shield=2)],
                                       end="The giant yawns, turns over and goes back to sleep."))
     if r != "win":
         return "stay"

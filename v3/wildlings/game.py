@@ -121,8 +121,8 @@ class Game:
 
     def _toasts(self, dt):
         from .ui import TOAST_TIME
-        if self.toasts and self.top is not None and self.top.toast_ok:
-            t = self.toasts[0]
+        t = self.toasts[0] if self.toasts else None
+        if t and (t["t"] > 0 or self.top is not None and self.top.toast_ok):        # one that has begun runs out, wherever the player goes
             if t["t"] == 0.0 and t["sound"]:
                 self.sfx(t["sound"])
             t["t"] += dt

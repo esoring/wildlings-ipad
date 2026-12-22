@@ -35,10 +35,17 @@ def level_cap(st):
 
 def usual_level(st, base):
     """Around which level the wild ones of a place are: the land grows with the player, but far places stay stronger."""
-    lv = base + 0.65 * max(0.0, target_level(st) - base)
+    goal = target_level(st)
+    base = min(base, goal + 4)              # whoever goes far away early meets strong ones, but no walls
+    lv = base + 0.8 * max(0.0, goal - base) - max(0.0, 2.5 - 0.6 * progress(st))       # the first steps are gentle
     if st.has("finale"):
         lv = max(lv, 30 + base * 0.7)
     return int(round(lv))
+
+
+def deep_level(st, depth):
+    """In the Undersong every floor is a level stronger, and the first one is worth the trip at any time."""
+    return max(26, int(target_level(st)) - 5) + depth
 
 
 def wild_level(st, base, rng=random):
@@ -108,7 +115,7 @@ def wild(st, zone, base, phase, weather, season, water=False, hidden=False, dept
         return None
     if st.events.get("kind") == "swarm" and st.events.get("zone") == zone and not water:
         rows = rows + [(st.events["species"], sum(w for _, w in rows) * 0.8)]
-    lv = wild_level(st, base, rng) if zone != "undersong" else max(4, 26 + depth + rng.randint(-1, 2))
+    lv = wild_level(st, base, rng) if zone != "undersong" else deep_level(st, depth) + rng.randint(-1, 2)
     sp = grown(pick(rows, rng), lv, rng, phase)
     c = Creature(sp, lv, luck=luck(st, zone), rng=rng)
     if hidden and rng.random() < 0.35:

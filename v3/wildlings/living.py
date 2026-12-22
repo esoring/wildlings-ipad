@@ -235,6 +235,8 @@ class Living:
         if e["text"]:
             st.news = (st.news + [[day, e["text"]]])[-12:]
             self.game.toast(e.get("name") or "News of the day", e["text"].replace("*", ""), "journal" if e["kind"] != "festival" else "music", "window", "page")
+        if st.nest and day > st.nest[2]:
+            self.game.toast("News from the Sanctuary", "Something new lies in the nest!", "egg", "teal", "page")
         self.ow.drops = finds.near(self.ow)
         self.bushes()
         self.decorate()
@@ -342,11 +344,12 @@ class Living:
         a = trainer_spots()[id_]
         base = self.ow.area.level(a[0], a[1]) if self.ow.area.kind == "world" else 8
         goal = encounters.target_level(st)
-        lv = base + 0.65 * max(0.0, goal - base) + (1 if again else 0)
-        teams = [encounters.team(t[0].split(" & ")[0], t[1], t[3], lv + t[4] * 0.5, ai=1 + again)]
+        base = min(base, goal)
+        lv = base + 0.65 * (goal - base) + (1 if again else 0) + t[4] * 0.5 * min(1.0, goal / 16)
+        teams = [encounters.team(t[0].split(" & ")[0], t[1], t[3], lv, ai=1 + again)]
         if len(t) > 8:
             n, look, specs = t[8]["pair"]
-            teams.append(encounters.team(n, look, specs, lv + t[4] * 0.5, ai=1 + again))
+            teams.append(encounters.team(n, look, specs, lv, ai=1 + again))
         return teams
 
     def challenge(self, a, id_):

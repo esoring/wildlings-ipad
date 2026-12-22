@@ -9,14 +9,14 @@ from .song import AUTUMN, REFRAIN, WINTER
 
 def meets(s, species, line, backdrop=None, weather=None, **boss):
     """The old Wildling itself. It can be befriended; if it faints or one of you gives up, it comes back another time."""
-    c = Creature(species, int(s.level()) + 2, smart=True, luck=2)
+    c = Creature(species, int(s.level(2)), smart=True, luck=2)
     s.st.see(species, c.rare)
     box = []
     with_friend = bool(ally(s))
     if weather:
         s.weather(weather)
     s.ow.fight([encounters.Team("", [c], wild=True)], ally(s), box.append, size=(2 if with_friend else 1, 1), kind="wild", music="boss", backdrop=backdrop, wild=True,
-               before=[("", None, line)], boss=dict(hp=1.5, calm=True, end="%s has had enough for today. It nods to you.", **boss))
+               before=[("", None, line)], boss=dict(hp=2.4 if with_friend else 1.6, calm=True, end="%s has had enough for today. It nods to you.", **boss))
     r = yield from s.until(box)
     if weather:
         s.weather("")

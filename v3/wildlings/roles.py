@@ -354,7 +354,7 @@ def role_cup(L, s, a, k):
         yield from s.scene(Bracket(L.game, cup["name"], field, won, rnd))
         p = pool[foe - 1]
         yield from s.say(None, "Round %d! *%s* against *%s*!" % (rnd + 1, st.name, p[0]), name="Vox", look="referee", mood="shout")
-        lv = base + rnd * 1.4
+        lv = base + rnd - 2.5 * bool(mate)
         teams = [encounters.team(p[0], p[1], p[2][: 3 + (cup["chimes"] > 4)], lv, ai=2 + (cup["chimes"] > 6), crescendo=True)]
         if mate:
             q = pool[(foe + 6) % len(pool)] if len(pool) > 7 else pool[-1]
@@ -826,7 +826,7 @@ def role_reverie(L, s, a, k):
     if i:
         yield from s.say(a.id, "Good. Then I can lie down again.")
         return
-    lv = max(48, encounters.target_level(st) + 6)
+    lv = max(46, encounters.target_level(st) + 3)
     t = encounters.team("Reverie", "reverie", ["Aurorfox", "Mystrix", "Carillune", "Lotusage", "Dunewyrm", "Phantorch"], lv, ai=3, crescendo=True)
     r = yield from s.battle([t], (), must=False, music="boss", backdrop="stage", coins=6000)
     st.memory["reverie"] = today(st)

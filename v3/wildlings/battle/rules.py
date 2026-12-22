@@ -6,6 +6,8 @@ STAB = 1.3
 CRIT = 1.5
 GAUGE = 5                      # Harmony notes for a Crescendo
 CRESCENDO = 1.9
+TIRED = 14                     # from this round on big ones get weaker, so that no fight lasts for ever
+BOSS = {1: 1.1, 2: 0.8}        # damage of a big one by its actions per round: it stands against two, and long
 
 
 def effect(move_type, types):

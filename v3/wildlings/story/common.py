@@ -78,7 +78,7 @@ TEAM = ["Magpix", "Duskit", "Maskling", "Whiskit", "Wispur"]
 
 def rubato(s, n, extra=None, d=1, **kw):
     """Rubato's team: n members, the last one is always the Magpix; extra: what belongs to today's disguise."""
-    names = TEAM[1:n - bool(extra)] + ([extra] if extra else []) + ["Magpix"]
+    names = TEAM[1:n - bool(extra)] + ([extra] if extra else []) + [("Magpix", min(0, n - 4))]       # a Magpix is born strong
     return s.team("rubato", names[-n:], d, ai=3, **kw)
 
 

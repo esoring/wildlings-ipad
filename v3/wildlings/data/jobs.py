@@ -21,7 +21,7 @@ _G = [
 CUP = [
     dict(id="bronze", name="Bronze Cup", chimes=3, fee=300, level=15, plus=0, people=_T, coins=2500, rep=10, prize=[("Big Drum", 1), ("Star Orb", 5)]),
     dict(id="silver", name="Silver Cup", chimes=5, fee=600, level=24, plus=1, people=_S, coins=5000, rep=20, prize=[("Shining Star", 1), ("Star Syrup", 3)]),
-    dict(id="gold", name="Golden Cup", chimes=7, fee=1000, level=34, plus=3, people=_G, coins=12000, rep=40, prize=[("Aria Orb", 1), ("Shining Star", 2)]),
+    dict(id="gold", name="Golden Cup", chimes=7, fee=1000, level=34, plus=1, people=_G, coins=12000, rep=40, prize=[("Aria Orb", 1), ("Shining Star", 2)]),
 ]
 
 # what the photographer still needs: text, conditions, reward, how many

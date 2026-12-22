@@ -866,12 +866,14 @@ def draw_toast(surf, toast):
     t = toast["t"]
     k = min(1.0, t * 5, (TOAST_TIME - t) * 5)
     head, body, icon = toast["head"], toast.get("body", ""), toast.get("icon")
-    w = max(width(head, "s"), width(body, "l")) + 84
-    w = min(max(w, 260), 620)
-    y = int(-70 + 84 * k)
-    r = pygame.Rect((SCREEN_W - w) // 2, y, w, 58)
+    size = "l" if width(body, "l") <= 540 else "s"
+    w = min(max(260, width(head, "s") + 84, width(body, size) + 84), 800)
+    lines = layout(body, size, w - 72)[:3]
+    h = 58 + (height(size) + 4) * (len(lines) - 1)
+    y = int(-h - 12 + (h + 26) * k)
+    r = pygame.Rect((SCREEN_W - w) // 2, y, w, h)
     panel(surf, r, toast.get("style", "gold"))
     if icon and icons.exists(icon):
         icons.draw(surf, icon, (r.x + 10, r.y + 9), 40)
     text(surf, head, (r.x + 60, r.y + 6), "s", (255, 240, 200))
-    text(surf, body, (r.x + 60, r.y + 25), "l", INK, shadow=EDGE, max_w=w - 72)
+    draw_lines(surf, lines, r.x + 60, r.y + (25 if size == "l" else 29), size)

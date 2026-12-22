@@ -441,13 +441,14 @@ class Stage:
             elif i == 2:
                 return "lose"
 
-    def level(self):
-        """Level that fits the player's progress."""
-        return encounters.target_level(self.st)
+    def level(self, d=0):
+        """Level that fits the player's progress, d above it; the difference counts less while everybody is still small."""
+        lv = encounters.target_level(self.st)
+        return lv + d * min(1.0, lv / 16)
 
     def team(self, who, specs, d=0, ai=2, name=None, look=None, **kw):
         """A trainer's team around the level of the story."""
-        return encounters.team(name or name_of(who), look or look_of(who), specs, self.level() + d, ai=ai, **kw)
+        return encounters.team(name or name_of(who), look or look_of(who), specs, self.level(d), ai=ai, **kw)
 
     # ------------------------------------------------------------ the story
     def clue(self, key):

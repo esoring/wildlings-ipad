@@ -32,7 +32,7 @@ def verse(s, key):
 
 def guardian(s, species, d, boss, backdrop, **kw):
     """The one who watches over a verse. It wants to be sung with, not beaten."""
-    c = Creature(species, int(s.level()) + d, smart=True, rare=False)
+    c = Creature(species, int(s.level(d)), smart=True, rare=False)
     r = yield from s.battle([encounters.Team("", [c], wild=True)], WITH, size=(2, 1), music="boss", backdrop=backdrop, kind="boss", coins=0, boss=dict(calm=True, **boss), **kw)
     s.st.see(species)
     return r == "win"
@@ -431,7 +431,7 @@ def c4_dusk(s):
             orrin| Hold on tight, {player}! First they want to see that we can hold on. Only then do they show us how to let go!
         """)
     s.weather("fog")
-    lv = int(s.level()) + 2
+    lv = int(s.level(2))
     r = yield from s.battle([encounters.Team("", [Creature("Runeguard", lv, smart=True, rare=False), Creature("Gargrim", lv, smart=True, rare=False)], wild=True)], WITH, size=(2, 2), music="boss", backdrop="autumn", coins=0)
     if r != "win":
         s.weather("")
@@ -676,7 +676,7 @@ def c6_peak(s):
             | On the pedestal sits an owl as tall as a door, and as white as a page on which nobody has written anything yet. *Boreowl.*
             orrin| (Very quietly.) It has been listening to us since the foot of the mountain. I believe that it wants to hear whether we mean it.
         """)
-    ok = yield from guardian(s, "Boreowl", 3, dict(hp=2.6, acts=2, shield=4, phases=[dict(at=0.6, text="Boreowl spreads its wings. For a moment there is no mountain any more, only stars.", shield=3, weather="snow"),
+    ok = yield from guardian(s, "Boreowl", 2, dict(hp=2.0, acts=2, shield=4, phases=[dict(at=0.6, text="Boreowl spreads its wings. For a moment there is no mountain any more, only stars.", shield=3, weather="snow"),
                                                                                     dict(at=0.25, text="Boreowl folds its wings together. It has heard enough. It only wants to know how it ends.", stat={"atk": -1, "mag": -1}, help=0.3)],
                                                      end="Boreowl closes its eyes, one after the other."), "ice")
     if not ok or not (yield from sing(s, 8, "The song in the ice", tries=4, start=4, song=WINTER)):
@@ -867,7 +867,7 @@ def c8_hall(s):
             | Two old Wildlings are standing in front of the stone, very upright. They are looking at you like two teachers on the first day of school.
             orrin| Oh. An *audition*.
         """)
-    lv = int(s.level()) + 3
+    lv = int(s.level(3))
     r = yield from s.battle([encounters.Team("", [Creature("Carillune", lv, smart=True, rare=False), Creature("Maestrill", lv, smart=True, rare=False)], wild=True)], WITH, size=(2, 2), music="boss", backdrop="refrain", coins=0)
     if r != "win":
         yield from s.warp("world:177,194", "down")

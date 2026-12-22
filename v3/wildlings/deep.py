@@ -37,7 +37,7 @@ def dress(ow):
     ow.deep = {"down": down, "keeper": None}
     if a.depth % 5 == 0 and a.name not in st.taken:
         sp = rng.choice(KEEPERS[m.tone])
-        c = Creature(sp, a.level(0, 0) + 4, smart=True, rng=rng, luck=8)
+        c = Creature(sp, encounters.deep_level(st, a.depth) + 5, smart=True, rng=rng, luck=8)
         c.mark = "undersong"
         c.pot = [min(15, p + 5) for p in c.pot]
         w = Wild(down[0], down[1], c, "calm")
@@ -56,7 +56,8 @@ def _keeper(ow, w):
     if i:
         return
     box = []
-    ow.fight([encounters.Team("", [w.c], wild=True)], [st.companion] if st.companion else (), box.append, size=(2 if st.companion else 1, 1), kind="wild", music="boss", wild=True)
+    ow.fight([encounters.Team("", [w.c], wild=True)], [st.companion] if st.companion else (), box.append, size=(2 if st.companion else 1, 1), kind="wild", music="boss", wild=True,
+             boss=dict(hp=1.8, shield=2, calm=True, end="%s bows and steps aside."))
     r = yield from s.until(box)
     if r == "lose":
         yield from ow.faint()
