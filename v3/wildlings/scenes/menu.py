@@ -408,7 +408,7 @@ ROWS = [       # key, label, values (None = 0..10), names, help
     ("auto_run", "Always run", (False, True), BOOL, "The run key then makes you walk."), ("minimap", "Little map", (False, True), BOOL, "The little map in the corner."),
     ("quest_arrow", "Quest arrow", (False, True), BOOL, "Shows the way to the goal of the quest you follow."), ("type_hints", "Battle hints", (False, True), BOOL, "Shows how well a move works against a foe you know."),
     ("team_xp", "Team learns together", (False, True), BOOL, "Everybody gets experience, not only those who fought."), ("skip_seen", "Short intros", (False, True), BOOL, "Shorter intros for Wildlings you have met before."),
-    ("autosave", "Save by itself", (False, True), BOOL, "Saves whenever you walk through a door or finish something."), ("clock24", "24-hour clock", (False, True), BOOL, "18:30 or 6:30 pm."),
+    ("autosave", "Save by itself", (False, True), BOOL, "Saves once a minute, and whenever you finish something."), ("clock24", "24-hour clock", (False, True), BOOL, "18:30 or 6:30 pm."),
     ("big_text", "Big text", (False, True), BOOL, "Small texts are written larger."), ("contrast", "High contrast", (False, True), BOOL, "Darker windows behind the text."),
     ("flashes", "Flashes of light", (False, True), BOOL, "Turn this off if bright flashes bother you."), ("shake", "Shaking picture", (False, True), BOOL, "Turn this off if it makes you dizzy."),
     ("particles", "Little effects", ("full", "few"), ("All", "Few"), "Few helps slow devices."),

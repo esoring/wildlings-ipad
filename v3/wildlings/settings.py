@@ -18,8 +18,8 @@ OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
 DEFAULT_KEYS = {
     "up": [pygame.K_UP, pygame.K_w], "down": [pygame.K_DOWN, pygame.K_s],
     "left": [pygame.K_LEFT, pygame.K_a], "right": [pygame.K_RIGHT, pygame.K_d],
-    "a": [pygame.K_z, pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER], "b": [pygame.K_x, pygame.K_BACKSPACE],
-    "menu": [pygame.K_ESCAPE, pygame.K_c], "map": [pygame.K_m], "run": [pygame.K_LSHIFT, pygame.K_RSHIFT],
+    "a": [pygame.K_SPACE, pygame.K_RETURN, pygame.K_z, pygame.K_KP_ENTER], "b": [pygame.K_x, pygame.K_BACKSPACE],
+    "menu": [pygame.K_c, pygame.K_ESCAPE], "map": [pygame.K_m], "run": [pygame.K_LSHIFT, pygame.K_RSHIFT],
     "l": [pygame.K_q, pygame.K_PAGEUP], "r": [pygame.K_e, pygame.K_PAGEDOWN],
     "journal": [pygame.K_j], "team": [pygame.K_t], "bag": [pygame.K_i], "call": [pygame.K_f, pygame.K_TAB],
 }
@@ -86,7 +86,7 @@ def reset_keys():
 def key_name(act):
     """What the player should press for an action."""
     if touch_mode:
-        return {"a": "A", "b": "B", "l": "L", "r": "R", "menu": "MENU", "map": "MAP", "run": "RUN"}.get(act, "")
+        return {"a": "A", "b": "B", "menu": "MENU", "map": "MAP", "run": "RUN", "left": "<", "right": ">"}.get(act, "")
     ks = keys.get(act) or [0]
     n = pygame.key.name(ks[0])
     return {"escape": "Esc", "space": "Space", "return": "Enter", "left shift": "Shift", "page up": "PgUp", "tab": "Tab",

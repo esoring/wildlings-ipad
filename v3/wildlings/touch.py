@@ -1,6 +1,6 @@
 """Touch controls for the browser build.
 
-The web page (see tools/touch_ui.html) draws an on-screen pad around the game:
+The web page (see tools/web/page.html) draws an on-screen pad around the game:
 a D-pad, A, B, MENU, MAP and a RUN switch. Its JavaScript function wlRead()
 returns a bitmask of the buttons held (plus any tapped since the last call,
 so a quick tap is never lost, plus 256 while RUN is on). Every frame poll()

@@ -1,0 +1,386 @@
+    <!-- Loading screen and on-screen controls of Wildlings: put into the page by tools/build_web.py -->
+    <style>
+        @font-face { font-family: Jersey; src: url(jersey15.ttf); font-display: swap; }
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; position: fixed; top: 0; left: 0;
+            background: #1b2033;
+            overscroll-behavior: none;
+            touch-action: none;
+            -webkit-user-select: none; user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #canvas { touch-action: none; outline: none; }
+
+        #wl-load { position: fixed; inset: 0; z-index: 40; background: #6fb4f0 url(cover.jpg) center / cover;
+                   font-family: Jersey, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; transition: opacity .5s; }
+        #wl-load img { position: absolute; left: 50%; top: 7%; transform: translateX(-50%); width: min(82vw, 90vh, 620px); image-rendering: pixelated; }
+        #wl-foot { position: absolute; left: 50%; bottom: max(5%, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(82vw, 600px); }
+        #wl-bar { height: 16px; border-radius: 6px; border: 3px solid #d0ceee; background: #24305a; box-shadow: 0 0 0 3px #12162a, 0 6px 0 3px rgba(0, 0, 0, .25); }
+        #wl-bar i { display: block; height: 100%; width: 0; background: linear-gradient(#ffe08a, #ffa654); transition: width .5s linear; }
+        #wl-runner { position: relative; left: 0; width: 64px; height: 56px; margin: 0 0 -1px -32px; background: url(runner.png);
+                     image-rendering: pixelated; animation: wl-run .72s steps(8) infinite; transition: left .5s linear; }
+        #wl-say { margin-top: 16px; padding: 7px 10px; border-radius: 6px; background: rgba(24, 28, 50, .84); color: #f0f1fc; font-size: 24px; text-align: center; }
+        #wl-say.wl-go { background: #ba8c3a; box-shadow: 0 0 0 3px #fff0be, 0 0 0 6px #12162a; }
+        @keyframes wl-run { to { background-position: -512px 0; } }
+        @media (prefers-reduced-motion: reduce) { #wl-runner { animation: none; } }
+
+        #wl-pad { position: fixed; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20;
+                  font-family: Jersey, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+        #wl-pad .wl-ctl { position: absolute; pointer-events: auto; touch-action: none; box-sizing: border-box; }
+        #wl-dpad svg { width: 100%; height: 100%; display: block; overflow: visible; }
+        #wl-dpad .rim { fill: #465280; stroke: #12162a; stroke-width: 9; stroke-linejoin: round; }
+        #wl-dpad .cross { fill: #465280; stroke: #d0ceee; stroke-width: 3; stroke-linejoin: round; }
+        #wl-dpad .arm { fill: transparent; }
+        #wl-dpad .arm.on { fill: #ba8c3a; }
+        #wl-dpad .tri { fill: #f0f1fc; }
+        .wl-round { border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; }
+        .wl-pill { border-radius: 8px; display: flex; align-items: center; justify-content: center;
+                   background: #465280; color: #f0f1fc; letter-spacing: 1px; }
+        .wl-round, .wl-pill { border: 3px solid #d0ceee; box-shadow: 0 0 0 3px #12162a, 0 7px 0 3px #0e1120; text-shadow: 2px 2px 0 rgba(18, 22, 42, .75); }
+        #wl-a { background: #c8503f; border-color: #ffd6c4; }
+        #wl-b { background: #4a69b4; }
+        #wl-run.wl-on { background: #ba8c3a; border-color: #fff0be; }
+        #wl-pad .wl-down { transform: translateY(4px); box-shadow: 0 0 0 3px #12162a, 0 3px 0 3px #0e1120; filter: brightness(1.2); }
+        #wl-pad .wl-cap { position: absolute; pointer-events: none; color: #a4acce; text-align: center; white-space: nowrap; }
+        .wl-off { display: none !important; }
+        #wl-show { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 21; padding: 8px 18px;
+                   font: 22px Jersey, -apple-system, sans-serif; opacity: 0; pointer-events: none; transition: opacity .3s; }
+        #wl-show.wl-on { opacity: 1; pointer-events: auto; }
+    </style>
+
+    <div id="wl-load">
+        <img src="logo.png" alt="Wildlings: The Stolen Song">
+        <div id="wl-foot">
+            <div id="wl-runner"></div>
+            <div id="wl-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+            <div id="wl-say" role="status">Loading ...</div>
+        </div>
+    </div>
+
+    <div id="wl-pad" class="wl-off" aria-hidden="true">
+        <div id="wl-dpad" class="wl-ctl">
+            <svg viewBox="0 0 120 120">
+                <path class="rim" d="M42 6 h36 v36 h36 v36 h-36 v36 h-36 v-36 h-36 v-36 h36z"/>
+                <path class="cross" d="M42 6 h36 v36 h36 v36 h-36 v36 h-36 v-36 h-36 v-36 h36z"/>
+                <rect class="arm" data-dir="1" x="44" y="8" width="32" height="34"/>
+                <rect class="arm" data-dir="2" x="44" y="78" width="32" height="34"/>
+                <rect class="arm" data-dir="4" x="8" y="44" width="34" height="32"/>
+                <rect class="arm" data-dir="8" x="78" y="44" width="34" height="32"/>
+                <circle cx="60" cy="60" r="9" fill="#2a3258"/>
+                <path class="tri" d="M60 16 l10 13 h-20z"/>
+                <path class="tri" d="M60 104 l10 -13 h-20z"/>
+                <path class="tri" d="M16 60 l13 10 v-20z"/>
+                <path class="tri" d="M104 60 l-13 10 v-20z"/>
+            </svg>
+        </div>
+        <div id="wl-a" class="wl-ctl wl-round" data-bit="16">A</div>
+        <div id="wl-b" class="wl-ctl wl-round" data-bit="32">B</div>
+        <div id="wl-menu" class="wl-ctl wl-pill" data-bit="64">MENU</div>
+        <div id="wl-map" class="wl-ctl wl-pill" data-bit="128">MAP</div>
+        <div id="wl-run" class="wl-ctl wl-pill">RUN</div>
+        <div id="wl-cap-a" class="wl-cap">OK / talk</div>
+        <div id="wl-cap-b" class="wl-cap">back / sneak</div>
+        <div id="wl-tip" class="wl-cap" style="display:none">Turn the screen sideways for a bigger picture.</div>
+    </div>
+    <div id="wl-show" class="wl-pill">Show the buttons</div>
+    <div id="wl-safe" style="position:fixed;visibility:hidden;pointer-events:none;
+         padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"></div>
+
+    <script>
+    (function () {
+        var $ = function (id) { return document.getElementById(id); };
+        var canvas = $("canvas");
+        function running() { return canvas.width === 960; }     // the game sizes the canvas when it starts
+
+        // ---- loading screen ----
+        var SIZES = {{SIZES}}, PACK = "wildlings.apk", MB = 1048576, total = 0, before = -1, since = Date.now();
+        for (var f in SIZES) total += SIZES[f];
+        function loaded() {
+            var n = window.wlGot;
+            performance.getEntriesByType("resource").forEach(function (r) {
+                var name = r.name.split("/").pop();
+                if (r.responseEnd && name !== PACK) n += SIZES[name] || 0;
+            });
+            return Math.min(n, total);
+        }
+        function reload() { location.reload(); }
+        var loading = setInterval(function () {
+            var n = loaded(), say = "Loading ...  " + Math.round(n / MB) + " of " + Math.round(total / MB) + " MB", go = false;
+            if (n !== before) { before = n; since = Date.now(); }
+            if (running()) {
+                clearInterval(loading);
+                requestAnimationFrame(function () { requestAnimationFrame(function () {
+                    $("wl-load").style.opacity = 0;
+                    setTimeout(function () { $("wl-load").remove(); }, 600);
+                }); });
+                return;
+            }
+            if (window.wlFailed || Date.now() - since > 60000) {
+                say = window.wlFailed ? "The download was interrupted. Tap here to try again." : "This takes unusually long. Tap here to start over.";
+                $("wl-say").onclick = reload;
+                go = true;
+            } else if (window.wlWait && !(window.MM && MM.UME)) {
+                say = "Press any key or tap to start";
+                go = true;
+            } else if (n >= total) say = "Waking up the Wildlings ...";
+            var pc = Math.round(100 * n / total);
+            $("wl-say").textContent = say;
+            $("wl-say").classList.toggle("wl-go", go);
+            $("wl-bar").setAttribute("aria-valuenow", pc);
+            $("wl-bar").firstElementChild.style.width = $("wl-runner").style.left = pc + "%";
+        }, 200);
+
+        // ---- state the game reads every frame (see wildlings/touch.py) ----
+        // wlRead() returns the buttons held, plus any pressed and let go since the
+        // last call (so a quick tap is never lost), plus 256 while RUN is on.
+        var held = 0, latched = 0, run = false;
+        window.wlRead = function () {
+            var v = held | latched | (run ? 256 : 0);
+            latched = 0;
+            return v;
+        };
+        function setBits(mask, bits) {
+            held = (held & ~mask) | bits;
+            latched |= bits;
+        }
+        function buzz() { if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} } }
+        function capture(el, e) { try { el.setPointerCapture(e.pointerId); } catch (err) {} }
+
+        // ---- D-pad: the direction follows the finger, so it can slide between arrows ----
+        var dpad = $("wl-dpad"), arms = dpad.querySelectorAll(".arm");
+        var dpadId = null, dirBits = 0;
+        function showDir(bits) {
+            for (var i = 0; i < arms.length; i++)
+                arms[i].classList.toggle("on", (+arms[i].getAttribute("data-dir")) === bits);
+        }
+        function aim(e) {
+            var r = dpad.getBoundingClientRect();
+            var dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+            var dead = r.width * 0.11, bits = 0;
+            if (Math.abs(dx) > dead || Math.abs(dy) > dead)
+                bits = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 4 : 8) : (dy < 0 ? 1 : 2);
+            if (bits !== dirBits) {
+                dirBits = bits;
+                setBits(15, bits);
+                showDir(bits);
+                if (bits) buzz();
+            }
+        }
+        dpad.addEventListener("pointerdown", function (e) {
+            e.preventDefault();
+            if (dpadId !== null) return;
+            dpadId = e.pointerId;
+            capture(dpad, e);
+            aim(e);
+        });
+        dpad.addEventListener("pointermove", function (e) { if (e.pointerId === dpadId) aim(e); });
+        function dpadEnd(e) {
+            if (e.pointerId !== dpadId) return;
+            dpadId = null;
+            dirBits = 0;
+            setBits(15, 0);
+            showDir(0);
+        }
+        ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) { dpad.addEventListener(t, dpadEnd); });
+
+        // ---- A, B, MENU, MAP: held while a finger is on them ----
+        var buttons = document.querySelectorAll("#wl-pad [data-bit]");
+        Array.prototype.forEach.call(buttons, function (el) {
+            var bit = +el.getAttribute("data-bit"), fingers = {}, count = 0;
+            el.addEventListener("pointerdown", function (e) {
+                e.preventDefault();
+                if (fingers[e.pointerId]) return;
+                fingers[e.pointerId] = true;
+                count++;
+                capture(el, e);
+                el.classList.add("wl-down");
+                setBits(bit, bit);
+                buzz();
+            });
+            function up(e) {
+                if (!fingers[e.pointerId]) return;
+                delete fingers[e.pointerId];
+                if (--count <= 0) {
+                    count = 0;
+                    el.classList.remove("wl-down");
+                    held &= ~bit;
+                }
+            }
+            ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) { el.addEventListener(t, up); });
+        });
+
+        // ---- RUN: a switch ----
+        function setRun(on) {
+            run = on;
+            $("wl-run").classList.toggle("wl-on", run);
+        }
+        $("wl-run").addEventListener("pointerdown", function (e) {
+            e.preventDefault();
+            setRun(!run);
+            buzz();
+        });
+
+        // nothing stays pressed when the page is left
+        function releaseAll() {
+            held = 0;
+            dirBits = 0;
+            dpadId = null;
+            showDir(0);
+            Array.prototype.forEach.call(buttons, function (el) { el.classList.remove("wl-down"); });
+        }
+        window.addEventListener("blur", releaseAll);
+
+        // ---- sound: silent while the page is hidden, and woken again by the next touch or key (iPadOS puts it to sleep) ----
+        function sound(on) {
+            var c = window.python && python.SDL2 && python.SDL2.audioContext;
+            if (c && on !== (c.state === "running")) c[on ? "resume" : "suspend"]();
+        }
+        document.addEventListener("visibilitychange", function () {
+            if (document.hidden) releaseAll();
+            sound(!document.hidden);
+        });
+
+        // ---- keyboard or fingers: a key puts the buttons away, a touch offers them again ----
+        var pad = matchMedia("(pointer: coarse)").matches, offer = 0;
+        function setPad(on) {
+            $("wl-show").classList.remove("wl-on");
+            if (on === pad) return;
+            pad = on;
+            releaseAll();
+            setRun(false);
+            layout(true);
+        }
+        window.addEventListener("keydown", function () { sound(true); setPad(false); }, true);
+        document.addEventListener("pointerdown", function (e) {
+            sound(true);
+            if (pad || e.pointerType !== "touch" || !running()) return;
+            if (e.target !== canvas) { e.preventDefault(); setPad(true); return; }
+            $("wl-show").classList.add("wl-on");
+            clearTimeout(offer);
+            offer = setTimeout(function () { $("wl-show").classList.remove("wl-on"); }, 5000);
+        }, true);
+
+        // no page scrolling, zooming, text selection or long-press menus
+        ["touchmove", "gesturestart", "gesturechange", "dblclick"].forEach(function (t) {
+            document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
+        });
+        $("wl-pad").addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+        // ---- layout: the game picture as big as possible, the controls beside or below it ----
+        function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+        function place(el, x, y, w, h) {
+            el.style.left = Math.round(x) + "px";
+            el.style.top = Math.round(y) + "px";
+            el.style.width = Math.round(w) + "px";
+            el.style.height = Math.round(h) + "px";
+        }
+        function picture(x, y, w, h) {
+            canvas.style.position = "absolute";
+            canvas.style.margin = "0";
+            canvas.style.right = "auto";
+            canvas.style.bottom = "auto";
+            canvas.style.imageRendering = w * (window.devicePixelRatio || 1) >= 1920 ? "pixelated" : "auto";
+            place(canvas, x, y, w, h);
+        }
+        var last = "";
+        function layout(force) {
+            var vv = window.visualViewport;
+            var W = vv ? vv.width : window.innerWidth, H = vv ? vv.height : window.innerHeight;
+            var cs = getComputedStyle($("wl-safe"));
+            var it = parseFloat(cs.paddingTop) || 0, ir = parseFloat(cs.paddingRight) || 0;
+            var ib = parseFloat(cs.paddingBottom) || 0, il = parseFloat(cs.paddingLeft) || 0;
+            var ar = 1.5;
+            var key = [W, H, it, ir, ib, il, pad, canvas.width].join(",");
+            if (key === last && force !== true) return;
+            last = key;
+
+            var x0 = il, y0 = it, w = W - il - ir, h = H - it - ib;
+            $("wl-pad").classList.toggle("wl-off", !pad);
+            if (!pad) {
+                var fw = Math.min(w, h * ar);
+                picture(x0 + (w - fw) / 2, y0 + (h - fw / ar) / 2, fw, fw / ar);
+                return;
+            }
+            var S = Math.min(w, h);
+            var m = Math.round(clamp(S * 0.025, 8, 18));
+            var dp = clamp(S * 0.31, 112, 184);          // D-pad, and the A/B cluster, are dp x dp
+            var ph = clamp(S * 0.062, 28, 40), pw = ph * 2.5;
+            var col = dp + 2 * m;
+
+            // 1: controls in columns at both sides; 2: controls in a band below
+            var s1w = Math.min(w - 2 * col, h * ar), s1h = s1w / ar;
+            var midRoom = w - 2 * col >= pw + 2 * m;     // pills fit between D-pad and A/B
+            var band = col + (midRoom ? 0 : ph + m);
+            var s2h = Math.min(h - band, w / ar), s2w = s2h * ar;
+            var side = s1w > 0 && s1w * s1h >= s2w * s2h && h >= dp + 2 * ph + 4 * m;
+
+            var cw, ch, cx, cy, dpX, dpY, abX, abY, tip = false;
+            if (side) {
+                cw = s1w; ch = s1h;
+                cx = x0 + (w - cw) / 2; cy = y0 + (h - ch) / 2;
+                var stackH = ph + m + dp;
+                var top = y0 + Math.max(m, (h - stackH) * 0.62);
+                dpX = x0 + m; dpY = top + ph + m;
+                abX = x0 + w - m - dp; abY = dpY;
+                place($("wl-run"), dpX + (dp - pw) / 2, top, pw, ph);
+                var pw2 = Math.min(pw, (dp - m) / 2);
+                place($("wl-map"), abX, top, pw2, ph);
+                place($("wl-menu"), abX + dp - pw2, top, pw2, ph);
+            } else {
+                cw = s2w; ch = s2h;
+                cx = x0 + (w - cw) / 2; cy = y0;
+                var free = y0 + h - (cy + ch);             // room left under the picture
+                var bandTop = cy + ch;
+                // lots of room under the picture (a phone held upright): bigger controls
+                var big = clamp(Math.min(w * 0.36, (free - ph - 3 * m) * 0.6), dp, 184);
+                if (big > dp) {
+                    dp = big;
+                    col = dp + 2 * m;
+                    midRoom = w - 2 * col >= pw + 2 * m;
+                }
+                var pillsH = midRoom ? 0 : ph + m;
+                tip = h > w && cw < 600 && free - pillsH - dp > 90;
+                var clusterTop = bandTop + pillsH + Math.max(m, (free - pillsH - dp) * 0.55);
+                dpX = x0 + m + Math.max(0, (w - 2 * col - pw) * 0.08);
+                abX = x0 + w - m - dp - Math.max(0, (w - 2 * col - pw) * 0.08);
+                dpY = abY = clusterTop;
+                if (midRoom) {
+                    var mx = x0 + (w - pw) / 2, my = clusterTop + (dp - 3 * ph - 2 * m) / 2;
+                    place($("wl-run"), mx, my, pw, ph);
+                    place($("wl-map"), mx, my + ph + m, pw, ph);
+                    place($("wl-menu"), mx, my + 2 * (ph + m), pw, ph);
+                } else {
+                    var rowY = bandTop + Math.max(m, (free - pillsH - dp) * 0.55);
+                    var rx = x0 + (w - 3 * pw - 2 * m) / 2;
+                    place($("wl-run"), rx, rowY, pw, ph);
+                    place($("wl-map"), rx + pw + m, rowY, pw, ph);
+                    place($("wl-menu"), rx + 2 * (pw + m), rowY, pw, ph);
+                }
+            }
+            picture(cx, cy, cw, ch);
+
+            place($("wl-dpad"), dpX, dpY, dp, dp);
+            var ab = dp * 0.44;
+            place($("wl-a"), abX + dp * 0.74 - ab / 2, abY + dp * 0.32 - ab / 2, ab, ab);
+            place($("wl-b"), abX + dp * 0.26 - ab / 2, abY + dp * 0.62 - ab / 2, ab, ab);
+            $("wl-a").style.fontSize = Math.round(ab * 0.62) + "px";
+            $("wl-b").style.fontSize = Math.round(ab * 0.62) + "px";
+            var fs = Math.round(ph * 0.62) + "px";
+            ["wl-run", "wl-map", "wl-menu"].forEach(function (id) { $(id).style.fontSize = fs; });
+            var capFs = Math.round(clamp(ab * 0.25, 13, 18));
+            place($("wl-cap-a"), abX + dp * 0.74 - ab, abY + dp * 0.32 + ab / 2 + 11, ab * 2, capFs + 4);
+            place($("wl-cap-b"), abX + dp * 0.26 - ab, abY + dp * 0.62 + ab / 2 + 11, ab * 2, capFs + 4);
+            $("wl-cap-a").style.fontSize = $("wl-cap-b").style.fontSize = $("wl-tip").style.fontSize = capFs + "px";
+            var tipEl = $("wl-tip");
+            tipEl.style.display = tip ? "block" : "none";
+            if (tip) place(tipEl, x0 + m, cy + ch + 2 * m, w - 2 * m, 20);
+        }
+        window.addEventListener("resize", function () { layout(true); });
+        window.addEventListener("orientationchange", function () { setTimeout(function () { layout(true); }, 250); });
+        if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { layout(true); });
+        setInterval(layout, 250);   // SDL places the canvas itself when the game starts
+        layout(true);
+    })();
+    </script>

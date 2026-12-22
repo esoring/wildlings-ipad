@@ -516,7 +516,7 @@ class Draw:
         q, s = t
         w = 316
         lines = ui.layout(self.game.fmt(s.text) + ("  (at night)" if s.night and not self.teller.open_now(s) else ""), "s", w - 54)[:3]
-        h = 34 + len(lines) * 19
+        h = 30 + len(lines) * 24
         r = pygame.Rect(12, 12, w, h)
         ui.panel(surf, r, "tag", False)
         icons.draw(surf, q.icon, (r.x + 9, r.y + 8), 26)
@@ -557,7 +557,7 @@ class Draw:
         if settings.touch_mode:
             w = ui.width(label, "s") + 20
         else:
-            w = ui.width(label, "s") + 48
+            w = ui.width(label, "s") + 24 + max(24, ui.width(settings.key_name("a"), "s") + 12)
         r = pygame.Rect(int(x - w // 2), int(y - 46), w, 28)
         r.clamp_ip((6, 6, SCREEN_W - 12, SCREEN_H - 12))
         ui.panel(surf, r, "tag", False)

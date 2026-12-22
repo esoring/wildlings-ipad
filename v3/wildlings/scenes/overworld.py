@@ -46,6 +46,7 @@ class Overworld(Draw, Act, ui.Scene):
         self.turn_t = 0.0
         self.stood = 0.0
         self.spawn_t = 0.0
+        self.saved_at = state.time
         self.last_day = clock.day_number(state.clock)
         self.last_phase = state.phase
         self.player = Player(state.x, state.y, state.dir)
@@ -516,6 +517,8 @@ class Overworld(Draw, Act, ui.Scene):
     def control(self, dt):
         p = self.player
         self.turn_t = max(0.0, self.turn_t - dt)
+        if self.state.time - self.saved_at > 60:
+            self.autosave()
         if p.moving:
             self.stood = 0.0
             return
@@ -980,7 +983,7 @@ class Overworld(Draw, Act, ui.Scene):
         st = self.state
         if not settings.opt["autosave"] or self.game.headless:
             return
-        if soft and st.time - getattr(self, "saved_at", -99) < 30:
+        if soft and st.time - self.saved_at < 30:
             return
         self.saved_at = st.time
         st.save()

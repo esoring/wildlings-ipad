@@ -25,6 +25,7 @@ class Game:
         self.overworld = None
         self.toasts = []
         self.headless = headless      # tests: no sound, no automatic saving
+        self.troubles = []            # when mistakes in the code happened lately
 
     # ---------------------------------------------------------------- scenes
     def push(self, scene, on_close=None):
@@ -141,6 +142,23 @@ class Game:
             from .ui import draw_toast
             draw_toast(self.screen, self.toasts[0])
 
+    def trouble(self, e):
+        """A mistake in the code must not freeze the picture: one is skipped, several in a row lead back to the title."""
+        import traceback
+        from .scenes.title import Title
+        from .ui import Dialogue
+        traceback.print_exception(e)
+        now = pygame.time.get_ticks()
+        self.troubles = [t for t in self.troubles if now - t < 3000] + [now]
+        if len(self.troubles) < 5:
+            return
+        self.troubles = []
+        at = traceback.extract_tb(e.__traceback__)[-1]
+        self.toasts = []
+        self.replace_all(Title(self, True))
+        self.push(Dialogue(self, ["Something went wrong, and the game had to stop there. Your last save is safe.",
+                                  "If you report it, please mention this: *%s* in %s, line %s." % (type(e).__name__, at.filename.rsplit("/", 1)[-1], at.lineno)]))
+
     async def run(self):
         """Async, so the browser gets control back every frame; on a computer asyncio.run() drives it just the same."""
         from .scenes.title import Title
@@ -152,7 +170,10 @@ class Game:
             for e in events:
                 if e.type == pygame.KEYDOWN and e.key == pygame.K_F3:
                     show = not show
-            self.step(dt, events)
+            try:
+                self.step(dt, events)
+            except Exception as e:
+                self.trouble(e)
             if show:
                 from .ui import text
                 text(self.screen, "%d fps" % round(self.clock.get_fps()), (SCREEN_W - 8, 6), "s", (255, 255, 255), "right", shadow=(0, 0, 0))

@@ -302,9 +302,9 @@ def cursor(surf, x, y, t=0.0, color=GOLD):
         surf.fill(color, (x + 1 + i, y - h // 2, 1, h))
 
 
-def keycap(surf, act, x, y):
+def keycap(surf, act, x, y, name=None):
     """The key (or on-screen button) for an action; returns its width."""
-    n = S.key_name(act)
+    n = name or S.key_name(act)
     w = max(24, width(n) + 12)
     _shape(surf, (x, y + 2, w, 24), 2, EDGE)
     _shape(surf, (x + 1, y + 1, w - 2, 22), 2, (222, 222, 242))
@@ -314,16 +314,18 @@ def keycap(surf, act, x, y):
 
 
 def hints(surf, scene, items, x, y, align="left", gap=20, shadow=EDGE):
-    """Key hints: [(action, label)]. Each one is a button for fingers too."""
-    ws = [max(24, width(S.key_name(a)) + 12) + 7 + width(s) for a, s in items]
+    """Key hints: [(action, label)]. Each one is a button for fingers too; what the pad has no button for stands on the cap itself."""
+    names = [S.key_name(a) for a, s in items]
+    ws = [max(24, width(n or s) + 12) + (7 + width(s) if n else 0) for n, (a, s) in zip(names, items)]
     total = sum(ws) + gap * (len(items) - 1)
     if align == "right":
         x -= total
     elif align == "center":
         x -= total // 2
-    for (a, s), w in zip(items, ws):
-        k = keycap(surf, a, x, y)
-        text(surf, s, (x + k + 7, y + 2), "s", INK, shadow=shadow)
+    for (a, s), n, w in zip(items, names, ws):
+        k = keycap(surf, a, x, y, n or s)
+        if n:
+            text(surf, s, (x + k + 7, y + 2), "s", INK, shadow=shadow)
         if scene is not None:
             scene.zone((x - 8, y - 8, w + 16, 42), lambda a=a: scene.act(a))
         x += w + gap

@@ -1,0 +1,50 @@
+    <title>Wildlings 3.0: The Stolen Song</title>
+    <meta name="description" content="Wildlings 3.0: The Stolen Song, a pixel-art adventure about collecting creatures, made with Python and pygame. Three stories, a whole island with seasons, battles side by side with friends. Played with a keyboard or by touch.">
+    <meta name="apple-mobile-web-app-title" content="Wildlings 3">
+    <meta name="theme-color" content="#1b2033">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="preload" as="image" href="cover.jpg">
+    <script>
+    (function () {
+        // In Safari the start only unlocks on a mouse "click", which a hardware keyboard never sends:
+        // any key press, tap or pointer press counts too. (Capture phase: the canvas cannot swallow it.)
+        function unlock() { if (window.MM && !window.MM.UME) window.MM.UME = 1; }
+        ["keydown", "pointerdown", "mousedown", "touchend", "click"].forEach(function (ev) {
+            window.addEventListener(ev, unlock, true);
+        });
+
+        // The game pack comes in beside Python instead of after it, and stays in the browser for the next visit.
+        async function fetcher(e) {
+            var url = e.data, store = null, res, chunk, pos = 0;
+            try { store = await caches.open("wildlings3"); res = await store.match(url); } catch (x) {}
+            var kept = !!res;
+            if (!kept) res = await fetch(url);
+            var size = +res.headers.get("Content-Length"), all = new Uint8Array(size), reader = res.body.getReader();
+            if (!res.ok || !size) throw new Error("HTTP " + res.status);
+            while (!(chunk = await reader.read()).done) {
+                all.set(chunk.value, pos);
+                pos += chunk.value.length;
+                postMessage(pos);
+            }
+            if (pos !== size) throw new Error("incomplete");
+            var copy = store && !kept ? new Response(all, { headers: { "Content-Length": size } }) : null;
+            postMessage(all.buffer, [all.buffer]);
+            if (copy) {
+                for (var old of await store.keys()) await store.delete(old);
+                await store.put(url, copy);
+            }
+        }
+        window.wlGot = 0;
+        window.wlGame = new Promise(function (ok, no) {
+            var w = new Worker(URL.createObjectURL(new Blob([fetcher + "\nonmessage = function (e) { fetcher(e).catch(function (x) { postMessage(String(x)); }); };"])));
+            w.onmessage = function (e) {
+                if (typeof e.data === "number") window.wlGot = e.data;
+                else if (typeof e.data === "string") no(new Error(e.data));
+                else ok(e.data);
+            };
+            w.onerror = no;
+            w.postMessage(new URL("wildlings.apk?v={{VERSION}}", document.baseURI).href);
+        });
+        window.wlGame.catch(function (x) { window.wlFailed = String(x); });
+    })();
+    </script>

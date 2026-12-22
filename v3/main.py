@@ -1,4 +1,4 @@
-"""Wildlings 2.0: Shards of Rivalry.
+"""Wildlings 3.0: The Stolen Song.
 
 Play on a computer:
     pip install pygame-ce
