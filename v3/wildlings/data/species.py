@@ -62,7 +62,7 @@ W(3, "Pyrolynx", ["FIRE", "BRAWL"], 365, (78, 102, 78, 100), 45, 236,
   "Legends say a single roar from Pyrolynx can melt a glacier. It fights with blazing paws.",
   None, [(34, "Brick Smash"), (40, "Uppercut")])
 W(4, "Puddlet", ["WATER"], 200, (44, 48, 65, 43), 45, 63,
-  lk("quad", (96, 170, 236), (210, 240, 255), (250, 150, 180), (40, 60, 110), 0.6, ears="frill", tail="fin",
+  lk("quad", (92, 186, 222), (218, 246, 255), (255, 142, 128), (40, 60, 110), 0.6, ears="frill", tail="fin",
      pat=("belly",), b=dict(sn=0.2)),
   "It keeps its skin moist by rolling in morning dew.",
   [("lv", 16, "Torrentail")], [(7, "Harden"), (14, "Quick Strike")])
@@ -100,7 +100,7 @@ W(10, "Fluffin", ["NORMAL"], 185, (40, 45, 40, 60), 255, 50,
   [("lv", 18, "Hopscarf")], [(12, "Swift Dash"), (20, "Mend")])
 W(11, "Hopscarf", ["NORMAL", "BRAWL"], 320, (70, 88, 65, 97), 120, 140,
   lk("biped", (230, 212, 180), (220, 60, 70), (255, 230, 220), (60, 40, 40), 0.88, ears="long", tail="nub",
-     scarf=1, pat=("belly",), eyes="fierce", mouth="smirk"),
+     scarf=1, sfc="c2", pat=("belly",), pm=(252, 242, 222), eyes="fierce", mouth="smirk"),
   "A swift kickboxer whose scarf flutters like a battle flag.",
   None, [(18, "Low Sweep"), (24, "Sharpen"), (33, "Mega Impact")])
 W(12, "Peeplet", ["NORMAL", "GALE"], 185, (40, 45, 40, 60), 255, 50,
@@ -118,7 +118,7 @@ W(14, "Stormtalon", ["GALE", "VOLT"], 350, (75, 95, 70, 110), 45, 210,
   "Lightning follows its wingbeats. It nests on the highest peak in any storm.",
   None, [(32, "Spark"), (36, "Volt Bolt")])
 W(15, "Nibbit", ["NORMAL"], 180, (45, 52, 35, 48), 255, 48,
-  lk("quad", (196, 160, 120), (250, 230, 200), (255, 240, 230), (40, 30, 30), 0.52, ears="round", tail="thin",
+  lk("quad", (196, 160, 120), (250, 230, 200), (255, 240, 230), (40, 30, 30), 0.52, ears="round", tail="thin", plain_tail=1,
      pat=("belly",), mouth="tiny", x=("whiskers",), b=dict(sn=0.3, ll=0.75)),
   "It stuffs seeds into its cheeks and forgets where it buried most of them.",
   [("lv", 19, "Hoardle")], [(5, "Scratch"), (13, "Hyper Fang")])
@@ -127,7 +127,7 @@ W(16, "Hoardle", ["NORMAL"], 300, (80, 85, 70, 65), 127, 128,
      pat=("belly",), mouth="grin", x=("whiskers",), b=dict(bh=1.15, bl=1.05, sn=0.35), tsz=1.2),
   "Its cheeks hold a whole winter of food. It shares only with true friends.",
   None, [(19, "Hyper Fang"), (28, "Body Slam")])
-W(17, "Wigglet", ["BUG"], 165, (45, 30, 40, 50), 255, 40,
+W(17, "Squirmlet", ["BUG"], 165, (45, 30, 40, 50), 255, 40,
   lk("worm", (120, 200, 80), (240, 240, 140), (240, 80, 80), INK, 0.5, pat=("spots",), pm="c2", x=("antennae",),
      ac="c3"),
   "It munches leaves all day and sleeps curled up under a big one.",
@@ -161,8 +161,8 @@ W(23, "Bloomelle", ["GRASS", "MYSTIC"], 330, (70, 70, 80, 110), 75, 176,
   "It dances in meadows at dusk. Flowers bloom wherever it twirls.",
   None, [(1, "Charm Song"), (20, "Moon Ray")])
 W(24, "Zapling", ["VOLT"], 195, (35, 52, 35, 73), 190, 56,
-  lk("quad", (255, 222, 64), (255, 246, 190), (255, 140, 50), (60, 40, 20), 0.58, ears="pointy", tail="bolt",
-     pat=("tips",), x=("cheeks",), ckc="c3", tsz=1.35, b=dict(sn=0.2)),
+  lk("quad", (86, 168, 236), (228, 246, 255), (255, 214, 72), (54, 66, 130), 0.58, ears="pointy", tail="bolt",
+     pat=("tips", "socks", "belly"), x=("collar",), mc="c3", tsz=1.35, b=dict(sn=0.3)),
   "Static crackles in its fur. It recharges by napping on rooftops in storms.",
   [("lv", 22, "Voltaur")], [(6, "Quick Strike")])
 W(25, "Voltaur", ["VOLT"], 330, (65, 92, 60, 113), 75, 170,
@@ -174,8 +174,8 @@ W(26, "Hootle", ["NORMAL", "GALE"], 200, (55, 40, 45, 60), 190, 56,
   lk("bird", (150, 116, 90), (240, 220, 190), (250, 200, 90), (255, 210, 80), 0.58, ears="tuft", pat=("belly",),
      b=dict(round=1, beak=0.35, turn=0.08), es=1.25),
   "It only comes out at night. Its round eyes can count the stars.",
-  [("lv", 24, "Nocturnowl")], [(9, "Lullaby")])
-W(27, "Nocturnowl", ["MYSTIC", "GALE"], 330, (85, 75, 70, 100), 75, 170,
+  [("lv", 24, "Mystrix")], [(9, "Lullaby")])
+W(27, "Mystrix", ["MYSTIC", "GALE"], 330, (85, 75, 70, 100), 75, 170,
   lk("bird", (96, 80, 130), (220, 210, 240), (255, 220, 120), (255, 220, 90), 0.95, ears="tuft",
      x=("wings_feather",), pat=("belly",), eyes="calm", b=dict(round=1, spread=1, beak=0.4, turn=0.1), wm="c2", es=1.2),
   "A silent hunter of the moonlit forest. It reads dreams through closed eyelids.",
@@ -501,12 +501,12 @@ W(92, "Walrumble", ["WATER", "FROST"], 350, (115, 95, 90, 50), 60, 182,
   "It sleeps on ice floes and wakes with a rumble that cracks them.",
   None, [(30, "Ice Shard"), (38, "Ice Hammer")])
 W(93, "Ottide", ["WATER"], 195, (45, 52, 40, 58), 190, 56,
-  lk("quad", (150, 100, 70), (240, 220, 190), (120, 200, 250), INK, 0.56, ears="round", tail="thin",
+  lk("quad", (150, 100, 70), (240, 220, 190), (120, 200, 250), INK, 0.56, ears="round", tail="taper",
      pat=("belly",), x=("whiskers",), b=dict(bl=1.1, ll=0.75, sn=0.3)),
   "It floats on its back and cracks shells on its tummy.",
   [("lv", 26, "Rapidotter")], [(6, "Aqua Jet")])
 W(94, "Rapidotter", ["WATER", "BRAWL"], 330, (75, 100, 65, 90), 75, 170,
-  lk("biped", (130, 84, 56), (240, 214, 180), (70, 150, 230), INK, 0.9, ears="round", tail="thin",
+  lk("biped", (130, 84, 56), (240, 214, 180), (70, 150, 230), INK, 0.9, ears="round", tail="taper",
      pat=("belly",), x=("headband", "whiskers"), bc="c3", eyes="fierce", mouth="smirk"),
   "A river champion that fights with lightning-quick water jabs.",
   None, [(26, "Palm Strike"), (34, "Tide Crash")])
@@ -522,7 +522,7 @@ W(96, "Mechanine", ["VOLT", "METAL"], 345, (75, 100, 85, 85), 75, 176,
   "It patrols the factory district at night and never misses a shift.",
   None, [(28, "Gear Grind"), (36, "Iron Bash")])
 W(97, "Cogling", ["METAL"], 195, (45, 50, 70, 30), 190, 56,
-  lk("blob", (190, 190, 200), (130, 130, 150), (255, 180, 80), INK, 0.5, x=("antenna",), ac="c3",
+  lk("blob", (190, 190, 200), (130, 130, 150), (255, 180, 80), INK, 0.5, x=("gear", "antenna"), ac="c3",
      mouth="flat"),
   "It ticks quietly. When it stops, it means it is thinking.",
   [("lv", 30, "Cogitron")], [(7, "Harden")])
@@ -620,12 +620,12 @@ W(115, "Sphynxar", ["MYSTIC", "EARTH"], 360, (90, 85, 90, 95), 45, 186,
   None, [(32, "Prism Beam"), (40, "Quake")])
 W(116, "Joeyjab", ["BRAWL"], 200, (45, 60, 40, 55), 190, 58,
   lk("biped", (210, 150, 100), (250, 220, 180), (220, 60, 60), INK, 0.56, ears="long", esz=0.75,
-     tail="thin", pat=("belly",), x=("headband",), bc="c3"),
+     tail="taper", pat=("belly",), x=("headband",), bc="c3"),
   "It practises punches on cactus pads and pretends the spines do not hurt.",
   [("lv", 26, "Boxaroo")], [(5, "Jab")])
 W(117, "Boxaroo", ["BRAWL"], 340, (85, 115, 70, 70), 75, 176,
-  lk("biped", (190, 120, 76), (246, 214, 170), (220, 50, 50), INK, 1.0, ears="long", esz=0.75, tail="thin",
-     tsz=1.3, pat=("belly",), x=("headband",), bc="c3", eyes="fierce", mouth="smirk", b=dict(bw=1.15)),
+  lk("biped", (190, 120, 76), (246, 214, 170), (220, 50, 50), INK, 1.0, ears="long", esz=0.75, tail="taper",
+     tsz=1.2, pat=("belly",), x=("headband",), bc="c3", eyes="fierce", mouth="smirk", b=dict(bw=1.15)),
   "The desert's boxing champion. It wears its own red mittens with pride.",
   None, [(26, "Uppercut"), (34, "Fury Rush")])
 
@@ -726,7 +726,7 @@ W(135, "Runeguard", ["STONE", "MYSTIC"], 360, (95, 95, 125, 45), 45, 200,
   "Ancient runes glow on its body. It was built to protect the Sunspire's secrets.",
   None, [(1, "Mind Spark"), (36, "Starfall")])
 W(136, "Chimlet", ["METAL", "MYSTIC"], 195, (45, 40, 60, 50), 150, 58,
-  lk("blob", (200, 210, 230), (150, 160, 190), (255, 210, 120), INK, 0.5, float=1, x=("bow",), bc=(220, 80, 120),
+  lk("blob", (200, 210, 230), (150, 160, 190), (255, 210, 120), INK, 0.5, float=1, x=("bell", "bow"), bc=(220, 80, 120),
      b=dict(float=1), mouth="o"),
   "A tiny wind chime that rings whenever a friend comes near.",
   [("lv", 32, "Carillune")], [(6, "Charm Song")])
@@ -769,6 +769,51 @@ W(143, "Umbravex", ["SHADE", "DRAKE"], 420, (90, 120, 85, 125), 3, 280,
      x=("spikes", "mane"), eyes="fierce", mouth="fangs", b=dict(ll=1.2, sn=0.7), mc="c1"),
   "A beast born from the Umbral Shard. Its shadow moves even when it stands still.",
   None, [(1, "Umbral Rend"), (50, "Drake Fury")])
+
+W(144, "Trillet", ["NORMAL", "GALE"], 200, (48, 40, 44, 68), 90, 60,
+  lk("bird", (96, 196, 176), (255, 242, 206), (255, 176, 84), (70, 60, 40), 0.55, ears="tuft", pat=("belly",),
+     x=("notes",), wm=(255, 214, 120), b=dict(beak=0.45, turn=0.3)),
+  "It learns every tune it hears and hums it back a little happier.",
+  [("bond", 3, "Maestrill")], [(5, "Charm Song"), (12, "Lullaby")])
+W(145, "Maestrill", ["MYSTIC", "GALE"], 345, (80, 62, 72, 100), 45, 178,
+  lk("bird", (58, 150, 150), (255, 226, 150), (255, 176, 84), (60, 40, 40), 0.92, x=("crest", "notes"), cc="c2", tail="lyre",
+     pat=("belly",), eyes="calm", wm=(255, 206, 110), tsz=0.9, b=dict(beak=0.6, tl=0.8)),
+  "When it raises its tail, even the wind waits for the first note.",
+  None, [(26, "Lullaby"), (34, "Moon Ray")])
+W(146, "Vernalope", ["GRASS", "MYSTIC"], 410, (95, 85, 90, 120), 3, 270,
+  lk("quad", (186, 226, 150), (255, 246, 236), (255, 150, 186), (60, 110, 70), 1.05, ears="pointy", horns="antler", antler_leaves=1, al="c3",
+     horn_c=(222, 190, 150), tail="leaf", tc2="c3", pat=("belly", "spots"), x=("flower", "sparkle", "petalmane"), spark=(255, 190, 214),
+     eyes="calm", b=dict(ll=1.35, lw=0.88, neck=0.75, sn=0.45)),
+  "Guardian of spring. Where its hooves touch the ground, the first flowers of the year open.",
+  None, [(1, "Moon Ray"), (50, "Solar Lance")])
+W(147, "Solstallion", ["FIRE", "DRAKE"], 410, (90, 115, 80, 120), 3, 270,
+  lk("quad", (250, 204, 104), (255, 244, 206), (240, 92, 44), (140, 60, 30), 1.08, ears="pointy", esz=0.8, tail="horse", tc="c3",
+     x=("horsemane", "sparkle"), mc="c3", horns="unicorn", horn_c="gold", pat=("socks",), eyes="fierce", mouth="smile",
+     b=dict(ll=1.45, lw=0.92, neck=0.95, sn=0.95, hr=0.86)),
+  "Guardian of summer. It gallops along the horizon on the longest day and pulls the sun behind it.",
+  None, [(1, "Drake Breath"), (50, "Drake Fury")])
+W(148, "Equinoxen", ["EARTH", "GRASS"], 410, (115, 110, 105, 60), 3, 270,
+  lk("quad", (178, 98, 56), (244, 196, 116), (232, 140, 44), (90, 60, 30), 1.12, ears="floppy", horns="ox", hsz=1.45, horn_c="gold",
+     x=("tree", "leafmane"), crown_c="c3", tail="leaf", tc2="c3", pat=("socks",), eyes="calm",
+     b=dict(bh=1.18, bl=1.12, ll=0.95, lw=1.35, sn=0.75)),
+  "Guardian of autumn. It carries one ripe tree on its back and lets the hungry eat first.",
+  None, [(1, "Quake"), (50, "Solar Lance")])
+W(149, "Boreowl", ["FROST", "GALE"], 410, (100, 75, 100, 110), 3, 270,
+  lk("bird", (232, 240, 252), (150, 188, 238), (255, 214, 110), (70, 120, 230), 1.05, ears="tuft", x=("wings_feather", "crystals", "sparkle"),
+     spark=(200, 236, 255), cc="c2", wc="c1", wm="c2", pat=("belly",), eyes="calm",
+     b=dict(round=1, spread=1, beak=0.4, turn=0.1), es=1.2),
+  "Guardian of winter. Its wings are so quiet that snow falls louder.",
+  None, [(1, "Ice Beam"), (50, "Tempest")])
+W(150, "Nullaby", ["METAL", "SPIRIT"], 430, (105, 80, 120, 90), 3, 290,
+  lk("doll", (238, 236, 244), (196, 200, 220), (104, 92, 176), (120, 110, 200), 1.05, eyes="calm", mouth="none"),
+  "People built it to swallow one sad song. It learned to swallow all of them.",
+  None, [(1, "Lullaby"), (50, "Moon Ray")])
+W(151, "Lyrawyn", ["MYSTIC", "GALE"], 440, (110, 80, 100, 130), 3, 300,
+  lk("bird", (250, 246, 238), (176, 224, 246), (255, 204, 104), (80, 110, 200), 1.02, horns="lyre", horn_c="gold", hsz=1.0,
+     tail="ribbon", tc="c2", tsz=1.25, x=("wings_feather", "notes", "sparkle"), wc="c1", wm="c2", eyes="calm",
+     b=dict(neck=0.9, spread=1, beak=0.5, ws=1.0, ll=0.8)),
+  "The first singer. Every song in Lirien is a memory of the one it sang to wake the world.",
+  None, [(1, "Charm Song"), (50, "Starfall")])
 
 # ---------------------------------------------------------------- tables
 STARTERS = ["Emberkit", "Puddlet", "Sproutle"]
