@@ -276,7 +276,7 @@ def f_winter(s):
             sordina:sad| That is not hers. That is *my* silence, {player}. That is what it sounds like from the inside.
             orrin| Then we will fight it together. That is what one has brothers for. {player}! In four-four time! ... No? Then just *go*!
         """)
-    r = yield from s.battle([beast("Lyrawyn", 4, ["Glacier Storm", "Aether Lance", "Tempest", "Healing Song"])(s)], ["orrin"], size=(2, 1), music="boss", backdrop="refrain", kind="boss", coins=0, before=[("", None, "*Third movement. Twenty winters.*")],
+    r = yield from s.battle([beast("Lyrawyn", 4, ["Glacier Storm", "Aether Lance", "Tempest", "Healing Song"])(s)], ["orrin"], size=(2, 1), music="finale", backdrop="refrain", kind="boss", coins=0, before=[("", None, "*Third movement. Twenty winters.*")],
                             boss=dict(hp=2.3, acts=2, shield=5, calm=True, phases=[dict(at=0.95, text="Snow is falling in the hall. It is falling upwards.", weather="snow"),
                                                                                   dict(at=0.6, text="Your hands are getting stiff. Then somebody behind you begins to *clap*. Quite slowly. It is Largo.", shield=3, help=0.35),
                                                                                   dict(at=0.3, text="Now all of them are clapping. Basil is beating the soup pot. Sordina is calling your name, much too loudly and in the wrong key!", weather="sunny", stat={"mag": -1, "spd": -1}, help=0.6)],

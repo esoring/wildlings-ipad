@@ -90,7 +90,7 @@ def _quip(s, txt):
     yield from s.talk(txt)
 
 
-@A1.step("After Rubato! Along the quay to the west!", at="ariamere:26,10", on="step 26,10,3", base="ariamere", cast=["rubato 26,10 right run"], music="duel")
+@A1.step("After Rubato! Along the quay to the west!", at="ariamere:26,10", on="step 26,10,3", base="ariamere", cast=["rubato 26,10 right run"], music="rubato")
 def a1_chase1(s):
     yield from _quip(s, """
         rubato:happy| You came out by the door! How sporting. I always forget that there are doors.
@@ -98,7 +98,7 @@ def a1_chase1(s):
     """)
 
 
-@A1.step("Rubato runs on along the quay, to the west!", at="ariamere:15,9", on="step 15,9,3", base="ariamere", cast=["rubato 15,9 right run"], music="duel")
+@A1.step("Rubato runs on along the quay, to the west!", at="ariamere:15,9", on="step 15,9,3", base="ariamere", cast=["rubato 15,9 right run"], music="rubato")
 def a1_chase2(s):
     yield from _quip(s, """
         rubato:surprised| Still there? And not even out of breath? What do they feed you?
@@ -110,9 +110,9 @@ def a1_chase2(s):
     """)
 
 
-@A1.step("Rubato is standing at the end of the old pier in the north-west. There is only water behind.", at="ariamere:4,7", on="step 4,7,2", base="ariamere", cast=["rubato 4,5 down run"], music="duel")
+@A1.step("Rubato is standing at the end of the old pier in the north-west. There is only water behind.", at="ariamere:4,7", on="step 4,7,2", base="ariamere", cast=["rubato 4,5 down run"], music="rubato")
 def a1_pier(s):
-    s.music("duel")
+    s.music("rubato")
     yield from s.walk("player", "4,7")
     s.ow.player.dir = "up"
     yield from s.talk("""
@@ -124,7 +124,7 @@ def a1_pier(s):
         rubato:happy| Very wise. But I have never broken a wager. Everything else, yes. Vases. Records. Once a cathedral window. But never a wager.
     """)
     r = yield from s.battle([rubato(s, 2)], ally(s), must=False, backdrop="coast", coins=0)
-    s.music("duel")
+    s.music("rubato")
     if r == "win":
         yield from s.say("rubato", "Fair and square and very, very quickly. Here. Catch!", mood="surprised")
     else:
@@ -303,7 +303,7 @@ def a2_crow(s):
         rubato:happy| Two against one? That is unfair! That is wonderful! Come on, all of you, out you come!
     """)
     r = yield from s.battle([rubato(s, 3 if s.st.memory.pop("a2", 0) else 4, "Budlet")], [s.team("rye", ["Fawnlet", "Budlet", "Nibbit"], 0, ai=3)], size=(2, 2), must=False, coins=0)
-    s.music("duel")
+    s.music("rubato")
     if r == "win":
         yield from s.talk("""
             rubato:surprised| My beautiful plan. My beautiful coat. Here, the Chime. It smells of wheat now. I think that suits it.
@@ -651,7 +651,7 @@ def a4_end(s):
         yield from s.walk("player", "28,11")
         yield from s.tell("Nobody here. Only logs, and the view. You sit down and count to ten.")
         s.spawn("rubato", "22,13", "right")
-        s.music("duel")
+        s.music("rubato")
         yield from s.walk("rubato", "26,11", run=True)
         s.hop("rubato")
         yield from s.talk("""
@@ -669,7 +669,7 @@ def a4_end(s):
             rubato| So I was first. But one does not simply walk off with a Chime. One *earns* it. Out you come, everybody!
         """)
     r = yield from s.battle([rubato(s, 3 if fast else 4, "Salamini")], ally(s), must=False, backdrop="city", coins=0)
-    s.music("duel")
+    s.music("rubato")
     if r == "win":
         yield from s.say("rubato", "The real one. No sugar, I swear. ... All right, I licked it once. To make sure.", mood="surprised")
     else:
@@ -1037,7 +1037,7 @@ def a7_isolde(s):
 @A7.step("Climb onto the roofs of Castle Cadenza after dark. The stairs are at the back of the hall, on the right.", at="roof:9,38", on="enter roof", night=True, base="roof", cast=["rubato 30,36 left"])
 def a7_roof(s):
     yield from apart(s, everybody=True)
-    s.music("duel")
+    s.music("rubato")
     yield from s.cam("30,36")
     yield from s.talk("""
         rubato:happy| Good evening, {player}! Mind the edge! It is a long way down, and the town is asleep!
@@ -1046,7 +1046,7 @@ def a7_roof(s):
     """)
 
 
-@A7.step("Across the roofs, after Rubato!", at="roof:31,36", on="step 31,36,3", base="roof", cast=["rubato 31,36 left"], music="duel")
+@A7.step("Across the roofs, after Rubato!", at="roof:31,36", on="step 31,36,3", base="roof", cast=["rubato 31,36 left"], music="rubato")
 def a7_first(s):
     s.hop("rubato")
     yield from s.talk("""
@@ -1058,7 +1058,7 @@ def a7_first(s):
     s.clue("path")
 
 
-@A7.step("On, along the narrow ridge to the north!", at="roof:33,20", on="step 33,20,3", base="roof", cast=["rubato 33,19 down run"], music="duel")
+@A7.step("On, along the narrow ridge to the north!", at="roof:33,20", on="step 33,20,3", base="roof", cast=["rubato 33,19 down run"], music="rubato")
 def a7_second(s):
     yield from s.talk("""
         rubato| Do you know what I like best? From up here all the houses are the same size.
@@ -1072,7 +1072,7 @@ def a7_second(s):
     s.clue("eyes")
 
 
-@A7.step("Rubato is running west over the roofs!", at="roof:12,18", on="step 12,18,3", base="roof", cast=["rubato 11,17 right run"], music="duel")
+@A7.step("Rubato is running west over the roofs!", at="roof:12,18", on="step 12,18,3", base="roof", cast=["rubato 11,17 right run"], music="rubato")
 def a7_third(s):
     yield from s.talk("""
         rubato| Wait. Wait a moment. A stitch in my side.
@@ -1083,7 +1083,7 @@ def a7_third(s):
     """)
 
 
-@A7.step("To the bell tower, at the very top!", at="roof:22,8", on="step 22,8,3", base="roof", cast=["rubato 23,6 down run"], props=["frost chime:cadenza 21,5 free"], music="duel")
+@A7.step("To the bell tower, at the very top!", at="roof:22,8", on="step 22,8,3", base="roof", cast=["rubato 23,6 down run"], props=["frost chime:cadenza 21,5 free"], music="rubato")
 def a7_top(s):
     from . import CLUES, SUSPECTS
     st = s.st
@@ -1127,7 +1127,7 @@ def a7_top(s):
                 "coda": "CODA?! I have not been so insulted since they misspelt my name in the paper!"}[who]
         yield from s.say("rubato", line, "No, {player}. Not %s. But thank you, I have not laughed like that for weeks." % name, "Keep the question. I will give you the answer soon. I promise. But first: the last round.", mood="happy")
     r = yield from s.battle([rubato(s, 5, "Frostail", 2, crescendo=True, talks={"last": "Magpix! Everything we have got!"})], (), must=False, backdrop="cityw", coins=0)
-    s.music("ariamere" if who == "pip" else "duel")
+    s.music("ariamere" if who == "pip" else "rubato")
     s.unprop("frost")
     if r == "win":
         yield from s.say("rubato", "The last one is yours. It suits you. Did you hear it? It rang when I handed it over.")

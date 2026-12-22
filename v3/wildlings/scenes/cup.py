@@ -16,7 +16,7 @@ class Bracket(Scene):
         super().__init__(game)
         self.name, self.field, self.won, self.rnd = name, field, won, rnd
         self.back = fx.backdrop("stage")
-        self.sfx("roar")
+        self.sfx("cheer")
 
     def act(self, a):
         if a in ("a", "b", "menu") and self.t > 0.6:
