@@ -374,6 +374,13 @@ class Stage:
         if not quiet:
             yield from self.scene(ui.Got(self.game, item, n))
 
+    def furnish(self, key):
+        """A piece of furniture for the player's own house."""
+        from .data.home import FURNITURE
+        self.st.furniture[key] = self.st.furniture.get(key, 0) + 1
+        self.game.sfx("item_big")
+        yield from self.tell("Something for your own four walls: *%s*!" % FURNITURE[key]["name"] + ("" if self.st.has("homestead") else " Now you only need the four walls."))
+
     def coins(self, n):
         self.st.coins += n
         self.st.bump("coins", n)

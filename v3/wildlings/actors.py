@@ -4,7 +4,7 @@ import random
 
 import pygame
 
-from . import creature_gfx, fx, icons, people_gfx, ui
+from . import creature_gfx, fx, icons, land, people_gfx, ui
 from .settings import DIRS, OPPOSITE, TILE
 
 WALK, RUN, SNEAK = 0.205, 0.118, 0.36        # seconds for one tile
@@ -538,10 +538,16 @@ class Prop:
         self.gone = False
 
     def float_chime(self, surf, cx, cy):
-        """A Chime ("chime:<town>") floats above its tile, for example over a pedestal."""
+        """A Chime ("chime:<town>") floats above its tile, for example over a pedestal. "show:<icon>" is a trophy on a pedestal of its own."""
         from .scenes.moments import draw_chime
         t = pygame.time.get_ticks() / 1000 + self.x
         x, y = self.x * TILE + 16 - cx, self.y * TILE - 34 - cy + int(math.sin(t * 2) * 3)
+        if self.key[:5] == "show:":
+            i = land.things.info("pedestal:0")
+            surf.blit(land.things.get("pedestal:0", 0, False, 0)[0], (self.x * TILE + i[4] - cx, (self.y + 1) * TILE + i[5] - cy))
+            fx.add_glow(surf, x, y, 30, (40, 36, 24))
+            icons.draw(surf, self.key[5:], (x - 20, y - 22), 40)
+            return
         fx.add_glow(surf, x, y + 16, 34, (50, 46, 30))
         draw_chime(surf, x, y, self.key[6:], 0.5, t)
 

@@ -6,7 +6,7 @@ CAST = {
     "barley": ("Barley", "barley"), "rye": ("Rye", "rye"), "volta": ("Volta", "volta"), "brasa": ("Brasa", "brasa"), "tolland": ("Tolland", "tolland"),
     "sefa": ("Sefa", "sefa"), "isolde": ("Isolde", "isolde"), "reverie": ("Reverie", "reverie"), "alda": ("Alda", "alda"), "ottilie": ("Ottilie Quill", "ottilie"),
     "captain": ("Captain Brine", "captain"), "hush1": ("Hush Agent", "hush_m"), "hush2": ("Hush Agent", "hush_f"), "keeper": ("Fennimore", "grandpa"),
-    "quill": ("Mr. Quill", "man_b"), "voice": ("A quiet voice", None), "crowd": ("The crowd", None), "door": ("Behind the door", None), "all": ("Everybody", None),
+    "quill": ("Mr. Quill", "man_b"), "halvard": ("Captain Halvard", "ghost"), "smutje": ("Smutje, the Cook", "ghost"), "mate": ("The First Mate", "ghost"), "voice": ("A quiet voice", None), "crowd": ("The crowd", None), "door": ("Behind the door", None), "all": ("Everybody", None),
 }
 
 

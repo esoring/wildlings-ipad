@@ -51,7 +51,7 @@ def quests():
                 k = s.on[0]
                 if k not in ("talk", "enter", "step", "still", "auto", "use", "until"):
                     wrong(who, "unknown trigger", k)
-                for w in s.on[1].split("|") if k in ("use", "step", "still") else ():
+                for w in s.on[1].split("|") if k in ("use", "step", "still") and s.on[1] != "deep" else ():
                     xy = ",".join(w.split(",")[:2])
                     places.spot(xy if ":" in xy else "%s:%s" % (s.base, xy))
                 if k == "enter" and s.on[1] in places.CAVES and s.on[1] in ZONES:

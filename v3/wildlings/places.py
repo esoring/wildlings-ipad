@@ -289,7 +289,7 @@ def spot(s):
         return s
     if s[0] == "@":
         return front_of(s[1:])
-    n, xy = s.split(":")
+    n, xy = s.rsplit(":", 1)              # floors of the Undersong have colons in their names
     x, y = (int(v) for v in xy.split(","))
     if n in PLACES:
         o = PLACES[n]["o"]
@@ -302,6 +302,11 @@ def spot(s):
 
 def zone_name(z):
     return ZONES[z][0] if z in ZONES else PLACES[z]["name"] if z in PLACES else CAVES[z]["name"] if z in CAVES else ROOM_NAMES.get(z.split("/")[-1], z)
+
+
+def name_isle(n=None):
+    """The island on which Ottilie left the name free bears the one the player chose."""
+    ZONES["driftglass"] = (n or "The Nameless Isle",) + ZONES["driftglass"][1:]
 
 
 def town_center(p):

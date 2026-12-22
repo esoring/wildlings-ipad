@@ -54,12 +54,16 @@ class Step:
         return out
 
 
+ICONS = {"P": "sea", "A": "mask", "B": "wing", "C": "music", "F": "note", "side": "quest", "hunt": "star"}
+
+
 class Quest:
     """A chapter of a story or a side mission."""
 
     def __init__(self, id_, title, story, need=None, blurb="", giver=None, reward="", level=0, after=None):
         self.id, self.title, self.story, self.need, self.blurb = id_, title, story, need, blurb
         self.giver, self.reward, self.level, self.after = giver, reward, level, after
+        self.icon = ICONS[story]
         self.steps = []
         QUESTS[id_] = self
         ORDER.append(id_)
@@ -76,7 +80,7 @@ class Quest:
 
     @property
     def main(self):
-        return self.story != "side"
+        return self.story not in ("side", "hunt")
 
 
 def holds(st, need):
@@ -118,12 +122,12 @@ class Teller:
         """Main chapters open by themselves; side missions wait for somebody to ask."""
         for k in ORDER:
             q = QUESTS[k]
-            if k in self.st.steps or not q.main or not holds(self.st, q.need):
+            if k in self.st.steps or q.story == "side" or not holds(self.st, q.need):
                 continue
             self.st.steps[k] = 0
-            if self.st.has("prologue_done"):
-                self.ow.game.toast(q.title, "A new chapter begins.", {"A": "mask", "B": "wing", "C": "music"}.get(q.story, "quest"), "gold", "quest")
-            if not self.st.tracked:
+            if q.main and self.st.has("prologue_done"):
+                self.ow.game.toast(q.title, "A new chapter begins.", q.icon, "gold", "quest")
+            if q.main and not self.st.tracked:
                 self.st.tracked = k
 
     def active(self):
@@ -177,19 +181,25 @@ class Teller:
         return not s.night or self.st.phase in ("night", "dusk")
 
     def on_talk(self, who):
-        for q, s in self.active():
-            if s.on[0] == "talk" and s.on[1] in (who, who.split("#")[0]) and self.open_now(s):
+        active = self.active()
+        for q, s in active:
+            if s.on[0] == "talk" and s.on[1] in (who, who.split("#")[0]) and self.open_now(s) and self.in_place(s, who):
                 self.start(q, s)
-                return True
-            if who in s.lines:
-                from ..script import Stage
-                self.ow.run_script(Stage(self.ow, s.base).say(who, s.lines[who]))
                 return True
         for q in self.offers():
             if q.giver == who:
                 self.start(q, q.steps[0], True)
                 return True
+        for q, s in active:
+            if who in s.lines:
+                from ..script import Stage
+                self.ow.run_script(Stage(self.ow, s.base).say(who, s.lines[who]))
+                return True
         return False
+
+    def in_place(self, s, who):
+        """Another story may have called <who> away from the place where this scene plays."""
+        return all(at[0] == self.ow.area.name for id_, at, _, _ in s.spots(self.st) if id_ == who)
 
     def on_use(self, m, x, y):
         for q, s in self.active():
@@ -230,6 +240,8 @@ class Teller:
 
     def _near(self, s):
         w = s.on[1].split(",")
+        if w[0] == "deep":                     # anywhere from the fifth floor of the Undersong on
+            return self.ow.area.kind == "deep" and self.ow.area.depth >= 5
         r = int(w[2]) if len(w) > 2 else 1
         n, x, y = places.spot("%s:%s,%s" % (s.base, w[0], w[1]))
         p = self.ow.player
@@ -301,11 +313,11 @@ class Teller:
             if st.tracked == q.id:
                 st.tracked = ""
             if q.id != "P":
-                self.ow.game.toast("%s: finished!" % q.title, q.reward, "trophy" if q.main else "quest", "gold", "quest_done")
+                self.ow.game.toast("%s: finished!" % q.title, q.reward.replace("*", ""), "trophy" if q.main else "quest", "gold", "quest_done")
             self.check_new()
         else:
             st.steps[q.id] = n
-            if new or not q.main and n == 1:
+            if new:
                 self.ow.game.toast(q.title, "New side mission", "quest", "window", "quest")
                 if not st.tracked:
                     st.tracked = q.id
@@ -319,8 +331,8 @@ class Teller:
         for q in self.offers():
             out[q.giver] = "side"
         for q, s in self.active():
-            if s.on[0] == "talk" and self.open_now(s):
-                out[s.on[1]] = "main" if q.id == self.st.tracked else "side" if not q.main else "main"
+            if s.on[0] == "talk" and self.open_now(s) and self.in_place(s, s.on[1]):
+                out[s.on[1]] = "main" if q.main else "side"
         return out
 
 
@@ -330,4 +342,4 @@ def chapter_list(story):
 
 def load_all():
     """Import every chapter (they register themselves)."""
-    from . import prologue, thief, quiet, song, finale  # noqa: F401
+    from . import prologue, thief, quiet, song, finale, side, hunts  # noqa: F401

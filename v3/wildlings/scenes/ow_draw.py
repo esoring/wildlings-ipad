@@ -256,7 +256,7 @@ class Draw:
                     if r[3] > x0 and r[1] < x1 and r[4] > y0 and r[2] < y1:
                         rows.append((r[0], 0, r))
         for pr in self.props.values():
-            if pr.key[:6] == "chime:":
+            if pr.key[:6] == "chime:" or pr.key[:5] == "show:":
                 rows.append(((pr.y + 1) * TILE, 2, pr.float_chime))
                 continue
             i = th.info(pr.key)
@@ -516,7 +516,7 @@ class Draw:
         h = 34 + len(lines) * 19
         r = pygame.Rect(12, 12, w, h)
         ui.panel(surf, r, "tag", False)
-        icons.draw(surf, {"A": "mask", "B": "wing", "C": "music", "P": "sea", "F": "star"}.get(q.story, "quest"), (r.x + 9, r.y + 8), 26)
+        icons.draw(surf, q.icon, (r.x + 9, r.y + 8), 26)
         text(surf, q.title, (r.x + 42, r.y + 6), "s", GOLD, shadow=EDGE)
         ui.draw_lines(surf, lines, r.x + 42, r.y + 26, "s", INK)
         self.zone_(r)

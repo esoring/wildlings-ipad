@@ -1007,6 +1007,7 @@ def start(game, state, intro=False):
     """Begin or continue an adventure."""
     from .. import story
     story.load_all()
+    places.name_isle(state.memory.get("isle"))
     audio.stop_music()
     game.toasts = []
     ow = Overworld(game, state)

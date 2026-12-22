@@ -10,8 +10,10 @@ from .data import folk
 from .data.helpers import FOLK, FRIEND_LINES, WARDEN_LINES
 from .data.region import PLACES, ZONES
 from .data.items import ITEMS
+from .scenes import home
 from .settings import DIRS, TILE
 
+STOPS = {"South shaft": (15, 41), "East shaft": (52, 28), "Upper gallery": (29, 13)}        # where the carts of the mine stop
 RANKS = (0, 20, 60, 120, 200, 320)
 RANK_NAMES = {
     "rangers": ("Passer-by", "Trail Friend", "Junior Ranger", "Ranger", "Pathfinder", "Voice of the Woods"),
@@ -156,6 +158,12 @@ class Living:
         self.bushes()
         self.decorate()
         self.umbrellas()
+        if self.ow.area.name == home.HOME:
+            home.dress(self.ow)
+        elif self.ow.area.name == "mine" and self.st.count("Rail Pass"):
+            for n, (x, y) in STOPS.items():
+                self.ow.props["cart:" + n] = Prop("minecart:0", x, y, True, "cart:" + n)
+            self.ow.occupied()
 
     def bushes(self):
         if self.ow.area.kind != "world":
@@ -670,6 +678,8 @@ class Living:
 
     # ------------------------------------------------------------------ drawing
     def draw_ground(self, surf, cx, cy):
+        if self.ow.area.name == home.HOME:
+            home.draw_rugs(self.ow, surf, cx, cy)
         for d in self.ow.drops:
             if d.hidden and (getattr(d, "near", False) or self.st.count("Lantern")):
                 k = (self.ow.t * 1.3 + d.x * 0.37) % 1.6
@@ -762,6 +772,11 @@ class Living:
             from . import deep
             ow.run_script(deep.harp(ow) if k == "lyrestone" else deep.fire(ow))
             return True
+        if ow.area.name == home.HOME and k in ("easel", "planter", "berry", "fern") and home.use(ow, k, key, at):
+            return True
+        if k == "minecart" and ow.area.name == "mine" and self.st.count("Rail Pass"):
+            ow.run_script(self.ride(tuple(at)))
+            return True
         if key == "berry_empty":
             ow.say_quick("Only leaves. In a day or two there will be fruit again.")
             return True
@@ -773,6 +788,21 @@ class Living:
                           "haystack": "It smells of summer."}[k])
             return True
         return False
+
+    def ride(self, at):
+        """With the Rail Pass the carts of Rondo Mine take you from stop to stop."""
+        from .script import Stage
+        s = Stage(self.ow)
+        to = [n for n, p in STOPS.items() if p != at]
+        i = yield from s.tell("The cart rolls up and rattles invitingly. Where to?", choices=to + ["Stay here"], cancel=len(to))
+        if i is None or i >= len(to):
+            return
+        x, y = STOPS[to[i]]
+        s.sfx("roar")
+        s.shake(0.6)
+        yield from s.wait(0.5)
+        yield from s.warp("mine:%d,%d" % (x, y + 1), "down", "white")
+        s.shake(0.4)
 
     def chest(self, at):
         rng = random.Random("%s%s" % (self.ow.area.name, at))

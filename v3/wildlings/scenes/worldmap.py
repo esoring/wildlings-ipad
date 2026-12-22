@@ -28,7 +28,6 @@ CAVE = {        # caves: map -> door
     "grotto_falls": "wild/grotto_falls", "grotto_strand": "wild/grotto_strand", "grotto_tomb": "wild/grotto_tomb", "grotto_den": "wild/grotto_den", "grotto_drift": "wild/grotto_drift", "grotto_fen": "wild/grotto_fen"}
 MARKS = ("marker", "star", "heart", "gift", "leaf", "question")
 EVENT = {"festival": "flag", "shimmer": "star", "swarm": "pawprint", "merchant": "coin", "storm": "storm", "bounty": "sword"}
-STORY_ICON = {"A": "mask", "B": "wing", "C": "music", "P": "sea", "F": "note", "side": "quest"}
 FIT, LEG = 522 / 208, 156
 
 
@@ -96,7 +95,7 @@ class WorldMap(Scene):
                 continue
             x, y = places.outside(*t)
             n = seen[(x // 6, y // 6)] = seen.get((x // 6, y // 6), 0) + 1
-            out.append(dict(kind="quest", id=q.id, x=x + 0.5, y=y + 0.5, name=q.title, text=self.game.fmt(s.text), icon=STORY_ICON[q.story], on=st.tracked == q.id, dx=(n - 1) * 22))
+            out.append(dict(kind="quest", id=q.id, x=x + 0.5, y=y + 0.5, name=q.title, text=self.game.fmt(s.text), icon=q.icon, on=st.tracked == q.id, dx=(n - 1) * 22))
         for q in self.ow.teller.offers():
             w = self.ow.living.where(q.giver)
             if w:

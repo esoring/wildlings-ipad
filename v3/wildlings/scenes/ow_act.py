@@ -161,7 +161,8 @@ class Act:
         o = self.thing_at(x, y)
         if o and self.use_thing(o, x, y):
             return
-        t = self.area.texts.get((x, y))
+        pr = self.prop_tiles.get((x, y))
+        t = self.area.texts.get((x, y)) or pr and pr.text
         if t:
             self.read(t, o)
             return

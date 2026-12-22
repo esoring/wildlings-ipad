@@ -7,8 +7,8 @@ from ..places import zone_name
 from ..story import CLUES, ORDER, QUESTS, holds
 from ..ui import DIM, EDGE, GOLD, INK, OFF, PAPER_INK, Scene, text
 
-STORY = {"P": ("Prologue", "sea"), "A": ("Stolen Time", "mask"), "B": ("The Quiet", "wing"), "C": ("The Lost Song", "music"), "F": ("Finale", "note"), "side": ("Side mission", "quest")}
-COL = {"P": (120, 184, 255), "A": (176, 130, 230), "B": (130, 200, 150), "C": (240, 190, 90), "F": (250, 140, 160), "side": (150, 170, 210)}
+STORY = {"P": "Prologue", "A": "Stolen Time", "B": "The Quiet", "C": "The Lost Song", "F": "Finale", "side": "Side mission", "hunt": "Old Wildlings"}
+COL = {"P": (120, 184, 255), "A": (176, 130, 230), "B": (130, 200, 150), "C": (240, 190, 90), "F": (250, 140, 160), "side": (150, 170, 210), "hunt": (240, 200, 110)}
 
 
 class Journal(Scene):
@@ -96,9 +96,9 @@ class Journal(Scene):
         if it[0] in ("quest", "done", "offer"):
             q = it[1]
             surf.fill(COL[q.story], (r.x + 4, r.y + 6, 5, r.h - 12))
-            icons.draw(surf, STORY[q.story][1] if it[0] != "offer" else "talk", (r.x + 16, r.y + 12), 32)
+            icons.draw(surf, q.icon if it[0] != "offer" else "talk", (r.x + 16, r.y + 12), 32)
             text(surf, q.title, (r.x + 58, r.y + 5), "l", INK if on else DIM, shadow=EDGE if on else None, max_w=r.w - 100)
-            sub = "Finished on day %d" % clock.day_number(next((j[1] for j in st.journal if j[0] == q.id), 0)) if it[0] == "done" else "Somebody needs help" if it[0] == "offer" else STORY[q.story][0]
+            sub = "Finished on day %d" % clock.day_number(next((j[1] for j in st.journal if j[0] == q.id), 0)) if it[0] == "done" else "Somebody needs help" if it[0] == "offer" else STORY[q.story]
             text(surf, sub, (r.x + 58, r.y + 32), "s", OFF if not on else DIM)
             if it[0] == "quest" and st.tracked == q.id:
                 icons.draw(surf, "pin", (r.right - 36, r.y + 14), 28)
@@ -136,7 +136,7 @@ class Journal(Scene):
         if it[0] in ("quest", "done", "offer"):
             q, s = it[1], it[2]
             y = r.y
-            text(surf, STORY[q.story][0], (r.x, y), "s", soft)
+            text(surf, STORY[q.story], (r.x, y), "s", soft)
             if q.level:
                 text(surf, "About level %d" % q.level, (r.right, y), "s", soft, "right")
             y = ui.paragraph(surf, q.title, (r.x, y + 20, r.w), "h", ink, (170, 60, 60)) + 6
@@ -154,15 +154,16 @@ class Journal(Scene):
                 if t:
                     from .. import places
                     z = places.area("world").zone(*places.outside(*t))
-                    text(surf, "Where: " + (zone_name(z) if z in self.st.towns or z in self.st.caves else "somewhere new"), (r.x, r.bottom - 44), "s", soft)
+                    text(surf, "Where: " + (zone_name(z) if z in self.st.towns or z in self.st.caves else "somewhere new"), (r.x, r.bottom - 62), "s", soft)
             elif it[0] == "offer":
                 w = self.ow.living.where(q.giver)
                 from .. import places
                 z = places.area("world").zone(*places.outside(*w)) if w else ""
                 nm = name_of(q.giver) if q.giver else "Somebody"
                 y = ui.paragraph(surf, "They say that *%s* in %s could use some help." % (nm, zone_name(z) if z else "the land"), (r.x, y, r.w), "s", ink, (170, 60, 60))
-            if q.reward:
-                text(surf, "Reward: " + q.reward, (r.x, r.bottom - 20), "s", (150, 100, 30), max_w=r.w)
+            if q.reward and (not q.main or it[0] == "done"):
+                t = ("" if q.main else "Reward: ") + q.reward
+                ui.paragraph(surf, t, (r.x, r.bottom - 20 * len(ui.layout(t, "s", r.w)) + 6, r.w), "s", (150, 100, 30), (170, 60, 60))
         elif it[0] == "letter":
             text(surf, "Day %d" % it[1], (r.right, r.y), "s", soft, "right")
             y = ui.paragraph(surf, "Dear %s," % self.st.name, (r.x, r.y + 20, r.w), "l", ink)

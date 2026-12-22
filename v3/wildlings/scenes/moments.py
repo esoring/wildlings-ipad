@@ -191,6 +191,37 @@ STARS = [      # name, points (0..1), lines, story
 ]
 
 
+class Framed(Scene):
+    """A painted landscape in a golden frame, with somebody very small in it."""
+
+    def __init__(self, game, name, title):
+        super().__init__(game)
+        from .. import people_gfx
+        s = fx.backdrop(name).convert()
+        you = people_gfx.walker("player", "up", "idle", 0)[0]
+        s.blit(you, (228, 470))
+        if game.state.leader():
+            c = game.state.leader()
+            m = creature_gfx.mini(c.species, "idle", 0, c.rare, True)[0]
+            s.blit(m, (176, 478 + you.get_height() - m.get_height()))
+        self.pic = pygame.transform.smoothscale(s, (700, 448))
+        self.title = title
+        self.sfx("achieve")
+
+    def act(self, a):
+        if a in ("a", "b") and self.t > 1:
+            self.close()
+
+    def draw(self, surf):
+        surf.fill((44, 34, 40))
+        r = pygame.Rect(130, 66, 700, 448)
+        for i, c in ((26, (74, 48, 30)), (22, (186, 136, 62)), (14, (236, 194, 104)), (8, (150, 100, 46)), (3, (40, 28, 26))):
+            surf.fill(c, r.inflate(i * 2, i * 2))
+        surf.blit(self.pic, r)
+        ui.panel(surf, (300, 556, 360, 54), "gold")
+        text(surf, self.title, (480, 568), "l", EDGE, "center")
+
+
 class Stars(Scene):
     """Looking through the telescope."""
 
