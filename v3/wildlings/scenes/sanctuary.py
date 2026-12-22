@@ -108,9 +108,10 @@ def petted(st, id_):
 class Mover:
     """A resident in the picture: strolls, stops, sleeps at night."""
 
-    def __init__(self, e, c, i, night):
+    def __init__(self, e, c, i, night, x):
         self.e, self.c = e, c
-        self.x, self.y = random.uniform(190, 780), random.uniform(330, 452)
+        self.home = self.x = x              # everyone keeps to a stretch of their own, so that they do not pile up
+        self.y = random.uniform(330, 452)
         self.goal = None
         self.wait = random.uniform(0, 3)
         self.flip = random.random() < 0.5
@@ -126,7 +127,7 @@ class Mover:
         if self.goal is None:
             self.wait -= dt
             if self.wait <= 0:
-                self.goal = (random.uniform(180, 800), random.uniform(330, 452))
+                self.goal = (max(180, min(800, self.home + random.uniform(-70, 70))), random.uniform(330, 452))
             return
         dx, dy = self.goal[0] - self.x, self.goal[1] - self.y
         d = math.hypot(dx, dy)
@@ -170,7 +171,8 @@ class Sanctuary(Scene):
         name = HABITATS[self.h][1]
         self.back = fx.backdrop(name % season if "%" in name else name)
         self.all = residents(self.st)
-        self.movers = [Mover(e, c, i, self.night) for i, (e, c) in enumerate(self.all) if e[1] == self.h and e[0] not in self.st.nest]
+        mine = [(i, e, c) for i, (e, c) in enumerate(self.all) if e[1] == self.h and e[0] not in self.st.nest]
+        self.movers = [Mover(e, c, i, self.night, 190 + (k + random.uniform(0.2, 0.8)) * 590 / len(mine)) for k, (i, e, c) in enumerate(mine)]
         self.sel = min(self.movers, key=lambda m: m.x) if self.movers else SIGN
 
     def living(self, h):

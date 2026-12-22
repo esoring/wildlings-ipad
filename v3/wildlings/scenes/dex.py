@@ -227,7 +227,7 @@ class Entry(Scene):
         if c:
             text(surf, "Abilities", (q.x + 12, q.y + 72), "s", GOLD)
             for i, ab in enumerate(abilities(n)):
-                text(surf, ab, (q.x + 12, q.y + 94 + i * 20), "s", INK)
+                text(surf, ab, (q.x + 12 + i % 2 * 156, q.y + 94 + i // 2 * 20), "s", INK)
         # right side
         x = left.right + 14
         q = pygame.Rect(x, r.y, r.right - x, 104)

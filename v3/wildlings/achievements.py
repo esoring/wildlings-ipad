@@ -1,4 +1,5 @@
 """Achievements: small and large deeds, each with a reward and points for a title."""
+from . import places
 from .data.region import PLACES, ZONES
 
 # key: (name, text, icon, goal, how far (state) -> number, reward item, amount)
@@ -41,7 +42,7 @@ _a("talents", "Many talents", "Choose ten talents.", "star", 10, _s("talents"), 
 _a("towns", "Been everywhere", "Visit all eight towns.", "town", 8, lambda st: len([t for t in st.towns if t in PLACES]), "Star Orb", 5)
 _a("zones", "The whole song of the land", "Discover every region of Lirien.", "map", len(ZONES) - 1, lambda st: len([z for z in st.caves if z in ZONES and z != "sea"]), "Shining Star", 1)
 _a("steps", "Good shoes", "Walk 10 000 steps.", "run", 10000, _s("steps"), "Feather Anklet", 1)
-_a("fog", "Mapmaker's joy", "Uncover three quarters of the map.", "map", 75, lambda st: round(100 * sum(st.fog_bits()) / 560), "Gold Lump", 1)
+_a("fog", "Mapmaker's joy", "Uncover three quarters of the map.", "map", 75, places.known, "Gold Lump", 1)
 _a("chests", "What's in there?", "Open 12 chests.", "gift", 12, _s("chests"), "Star Orb", 3)
 _a("found", "Eyes on the ground", "Pick up 100 things.", "bag", 100, _s("found"), "Lucky Clover", 1)
 _a("shards", "Splinters", "Find 15 Song Shards.", "Song Shard", 15, _s("shards"), "Star Syrup", 2)

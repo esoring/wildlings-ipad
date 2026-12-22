@@ -1,6 +1,8 @@
 # Wildlings 3.0: The Stolen Song - design notes
 
-(Story spoilers inside.) This is the working plan for version 3.0. The other editions in this
+> **Careful: this file gives away the whole story, with all its surprises. Play first, read later.**
+
+This is the working plan for version 3.0. The other editions in this
 repository (beta, `v2/`, `touch/`) stay as they are. Nothing of the older story is reused: no friend
 who turns to a dark power and is saved, no shard, no counter-pick duel in a laboratory.
 

@@ -24,6 +24,8 @@ from wildlings.data.folk import FOLK, TRAINERS  # noqa: E402
 from wildlings.data.items import ITEMS  # noqa: E402
 from wildlings.data.region import ZONES  # noqa: E402
 from wildlings.data.species import SPECIES  # noqa: E402
+from wildlings.game import Game  # noqa: E402
+from wildlings.scenes.entry import TextEntry  # noqa: E402
 from wildlings.state import State  # noqa: E402
 
 bad = []
@@ -140,6 +142,28 @@ def saves():
     for other in ("", "hello", "[]", "3", "{}", text[:-9], text.replace("Emberkit", "Nobody"), text.replace('"version": 3', '"version": 2'), '{"version": 3, "party": 7}'):
         if State.read(other, 1):
             wrong("this is taken for a saved game:", other[:60])
+    st = State()
+    if places.known(st) != 0:
+        wrong("the map is known before the first step")
+    st.explore(152, 104, 38)
+    if places.known(st) != 100:
+        wrong("the whole map counts as", places.known(st), "percent")
+
+
+def entry():
+    """Backspace clears a name without leaving the window; pressed later, on the empty field, it goes back."""
+    g, out = Game(headless=True), []
+    g.push(TextEntry(g, "Name", "Kit"), out.append)
+    e = g.top
+    for i in range(6):
+        e.act("b")
+        e.update(0.1)
+    if out or e.value:
+        wrong("clearing a name leaves the window")
+    e.update(1.0)
+    e.act("b")
+    if out != [None]:
+        wrong("Backspace on an empty name does not go back")
 
 
 if __name__ == "__main__":
@@ -150,5 +174,6 @@ if __name__ == "__main__":
     scenes()
     folk()
     saves()
+    entry()
     print("\n".join(bad) or "everything is fine: %d quests, %d people" % (len(story.QUESTS), len(FOLK)))
     sys.exit(bool(bad))

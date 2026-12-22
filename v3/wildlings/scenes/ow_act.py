@@ -282,7 +282,7 @@ class Act:
 
     def read(self, t, o=None):
         """Text of a sign or a piece of furniture."""
-        lines = FURNITURE.get(t)
+        lines = o and o[0] == t and FURNITURE.get(o[1]) or FURNITURE.get(t)
         if lines is None and t.isidentifier() and t.islower():
             lines = FURNITURE.get(t.split("_")[-1])
         if lines is None:

@@ -1,4 +1,5 @@
 """The player's own house in Meadowsong: furnishing it, and what grows and strolls about in it."""
+import functools
 import random
 
 import pygame
@@ -174,7 +175,8 @@ class Chest(Scene):
 
     def row(self, surf, r, it, on):
         ui.panel(surf, r, "pick" if on else "box", False)
-        text(surf, FURNITURE[it[0]]["name"], (r.x + 14, r.y + 10), "l", INK, shadow=EDGE if on else None, max_w=r.w - 80)
+        surf.blit(thumb(it[0], 38), (r.x + 8, r.y + 4))
+        text(surf, FURNITURE[it[0]]["name"], (r.x + 54, r.y + 10), "l", INK, shadow=EDGE if on else None, max_w=r.w - 120)
         text(surf, "x%d" % it[1], (r.right - 12, r.y + 10), "l", DIM, "right")
 
     def act(self, a):
@@ -220,6 +222,21 @@ def picture(key):
         icons.draw(s, key[5:], (12, 4), 40)
         return s
     return land.things.get(key, 0, False, 0)[0]
+
+
+@functools.lru_cache(200)
+def thumb(key, size, grey=False):
+    """The same as a small square picture for lists."""
+    s = picture(key).copy()
+    if s.get_bitsize() == 8:
+        s.set_palette_at(0, (44, 34, 40))        # the see-through colour would shine through the edges
+        s.set_colorkey(0)
+    s = s.convert_alpha()
+    k = min(1.0, size / max(s.get_size()))
+    s = pygame.transform.smoothscale(s, (max(1, round(s.get_width() * k)), max(1, round(s.get_height() * k))))
+    out = pygame.Surface((size, size), pygame.SRCALPHA)
+    out.blit(s, s.get_rect(center=(size // 2, size // 2)))
+    return icons.quick(pygame.transform.grayscale(out) if grey else out)
 
 
 class HomeEdit(Scene):

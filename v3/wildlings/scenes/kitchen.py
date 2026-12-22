@@ -59,6 +59,9 @@ class Maker(Scene):
     def icon(self, n):
         return n
 
+    def pic(self, n, size, grey=False):
+        return icons.get(self.icon(n), size, grey)
+
     def describe(self, n):
         return ITEMS[n]["desc"]
 
@@ -68,7 +71,7 @@ class Maker(Scene):
     def row(self, surf, r, n, on):
         k = cooking.how_many(self.st, self.needs(n)) if self.needs(n) else 1
         ui.panel(surf, r, "pick" if on else "box", False)
-        icons.draw(surf, self.icon(n), (r.x + 8, r.y + 4), 40, grey=not k)
+        surf.blit(self.pic(n, 40, not k), (r.x + 8, r.y + 4))
         text(surf, self.label(n), (r.x + 58, r.y + 11), "l", INK if on else DIM if k else OFF, shadow=EDGE if on else None, max_w=r.w - 130)
         if self.needs(n):
             text(surf, "x%d" % (k * self.makes(n)) if k else "-", (r.right - 12, r.y + 11), "l", (150, 230, 150) if k else OFF, "right")
@@ -93,7 +96,7 @@ class Maker(Scene):
         ui.hints(surf, self, [("a", self.VERB)] + ([("r", "Tabs")] if len(self.tabs()) > 1 else []) + [("b", "Leave")], r.right, r.bottom - 26, "right")
 
     def side(self, surf, q, n):
-        icons.draw(surf, self.icon(n), (q.x + 18, q.y + 16), 72)
+        surf.blit(self.pic(n, 72), (q.x + 18, q.y + 16))
         text(surf, self.label(n), (q.x + 104, q.y + 22), "l", GOLD, shadow=EDGE, max_w=q.w - 116)
         text(surf, "You have %d" % self.owned(n), (q.x + 104, q.y + 54), "s", DIM)
         y = ui.paragraph(surf, self.describe(n), (q.x + 18, q.y + 100, q.w - 36), "s", INK)
@@ -299,16 +302,11 @@ class Workbench(Maker):
     def owned(self, n):
         return self.st.furniture.get(n, 0) if self.tab else self.st.count(n)
 
-    def side(self, surf, q, n):
-        if self.tab == 1:
-            from .. import land
-            s = land.things.get(n, 0, False, 0)
-            if s is not None:
-                s = s[0] if isinstance(s, tuple) else s
-                k = min(1.0, 96 / max(s.get_size()))
-                s = pygame.transform.scale(s, (int(s.get_width() * k), int(s.get_height() * k))) if k < 1 else s
-                surf.blit(s, (q.right - 20 - s.get_width(), q.y + 12))
-        super().side(surf, q, n)
+    def pic(self, n, size, grey=False):
+        if self.tab == 0:
+            return super().pic(n, size, grey)
+        from .home import thumb
+        return thumb(n, size, grey)
 
     def choose(self, n):
         st = self.st

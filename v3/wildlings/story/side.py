@@ -348,7 +348,7 @@ def painter_end(s):
     """)
     for c in ("Tide Crystal", "Leaf Crystal", "Dusk Crystal"):
         yield from s.give(c)
-    yield from s.furnish("painting:4")
+    yield from s.furnish("painting:0")
 
 
 Q = Quest("S_button", "The Button", "side", giver="pia", reward="An egg that has been waiting for forty-one years.",

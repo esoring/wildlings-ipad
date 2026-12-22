@@ -264,6 +264,8 @@ def _sun(w):
     for i in range(6):
         x = w // 8 * (0.35 + i * 0.13)
         pygame.draw.polygon(s, (38, 33, 16) if i % 2 else (24, 20, 10), [(x, 0), (x + 5 + i, 0), (x - 26 + i * 2, 40), (x - 40, 40)])
+    for y in range(40):
+        s.fill((255 - y * 6 - y // 2,) * 3, (0, y, w // 8, 1), pygame.BLEND_RGB_MULT)       # they fade before they end
     return pygame.transform.smoothscale(s, (w, 420))
 
 

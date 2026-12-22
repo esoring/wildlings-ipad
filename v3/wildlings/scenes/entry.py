@@ -17,6 +17,7 @@ class TextEntry(Scene):
         self.title, self.value, self.top, self.empty = title, value, top, empty
         self.suggestions = list(suggestions)
         self.x = self.y = 0
+        self.wiped = -9.0           # when Backspace was pressed last
         self.typed = False          # letters come from the keyboard: the arrow grid steps back
         self.r = pygame.Rect(150, 70, 660, 500)
 
@@ -89,9 +90,10 @@ class TextEntry(Scene):
         elif a == "a":
             self.press(rows[self.y][self.x])
         elif a == "b":
+            before, self.wiped = self.wiped, self.t
             if self.value:
                 self.value = self.value[:-1]
-            else:
+            elif self.t - before > 0.7:         # whoever clears the field in a hurry must not end up outside
                 self.close(None)
 
     def draw(self, surf):

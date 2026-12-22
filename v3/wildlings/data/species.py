@@ -95,7 +95,7 @@ W(9, "Elderoak", ["GRASS", "EARTH"], 365, (95, 92, 110, 68), 45, 236,
   "An entire grove grows on its back. It has walked the land for centuries.",
   None, [(34, "Clay Shot"), (42, "Quake")])
 
-# ------------------------------------------------------- Sunny Meadow
+# ------------------------------------------------------- meadows
 W(10, "Fluffin", ["NORMAL"], 185, (40, 45, 40, 60), 255, 50,
   lk("biped", (244, 232, 212), (255, 190, 200), (250, 180, 190), (80, 60, 90), 0.58, ears="long", tail="nub",
      pat=("belly",)),
@@ -184,7 +184,7 @@ W(27, "Mystrix", ["MYSTIC", "GALE"], 330, (85, 75, 70, 100), 75, 170,
   "A silent hunter of the moonlit forest. It reads dreams through closed eyelids.",
   None, [(24, "Moon Ray"), (34, "Mind Ripple")])
 
-# ------------------------------------------------------- Mossveil Forest
+# ------------------------------------------------------- woods
 W(28, "Mossnail", ["GRASS"], 195, (50, 40, 70, 35), 255, 54,
   lk("snail", (196, 200, 150), (120, 170, 80), (220, 160, 110), INK, 0.56, x=("moss",)),
   "Moss grows on its shell and it naps on rainy logs.",
@@ -314,7 +314,7 @@ W(53, "Smogre", ["TOXIC"], 325, (85, 85, 85, 70), 75, 166,
   "It lumbers out of factory chimneys. Its breath clears a crowd instantly.",
   None, [(26, "Smog Burst"), (34, "Belly Flop")])
 
-# ------------------------------------------------------- Fernhollow & Mirewood Marsh
+# ------------------------------------------------------- fens
 W(54, "Croakle", ["WATER"], 195, (55, 48, 45, 47), 255, 55,
   lk("frog", (90, 190, 120), (230, 250, 200), (250, 120, 120), INK, 0.66, pat=("belly",), b=dict(er=1.15)),
   "Its croak echoes across the marsh. A full chorus can rattle windows.",
@@ -383,7 +383,7 @@ W(67, "Phantorch", ["SPIRIT", "FIRE"], 345, (70, 105, 65, 105), 60, 185,
   "A lantern ghost. Its green flame never burns wood, only courage.",
   None, [(1, "Cinder Puff"), (30, "Blaze Burst")])
 
-# ------------------------------------------------------- Echo Caves
+# ------------------------------------------------------- caves
 W(68, "Pebblit", ["STONE"], 195, (45, 55, 70, 25), 255, 56,
   lk("golem", (150, 140, 130), (120, 110, 104), (255, 140, 60), INK, 0.55, x=("rocks",), mouth="flat",
      b=dict(head=0)),
@@ -447,7 +447,7 @@ W(80, "Gargrim", ["STONE", "SHADE"], 350, (85, 105, 115, 45), 60, 184,
   "Once a guardian statue of the old kings, it still keeps watch over ruins.",
   None, [(32, "Jagged Edge"), (40, "Dusk Slash")])
 
-# ------------------------------------------------------- Tidewater Coast
+# ------------------------------------------------------- coast
 W(81, "Bubblop", ["WATER"], 195, (45, 40, 45, 65), 255, 55,
   lk("fish", (110, 184, 244), (240, 250, 255), (255, 160, 120), (30, 40, 70), 0.62, pat=("belly",)),
   "It blows bubbles that pop into little rainbows.",

@@ -45,6 +45,7 @@ class WorldMap(Scene):
         self.seasons = tuple(places.seasons(st))
         self.bits = list(st.fog_bits())
         self.pic = mapart.view(self.seasons, self.bits)
+        self.share = places.known(st)
         self.legend = st.memory.get("map_legend", 1)
         self.z = FIT
         self.zi = 0
@@ -392,9 +393,8 @@ class WorldMap(Scene):
             self.draw_info(surf, p)
         # header: day, time, how much is known
         st = self.st
-        n = round(100 * sum(self.bits) / 560)
         text(surf, "Day %d   %s" % (clock.day_number(st.clock), clock.clock_text(st.clock, opt["clock24"])), (r.x + 170, r.y + 8), "s", DIM)
-        text(surf, "%d%% of the land is known" % min(100, n), (r.x + 170, r.y + 27), "s", DIM)
+        text(surf, "%d%% of the land is known" % self.share, (r.x + 170, r.y + 27), "s", DIM)
         surf.fill(EDGE, (r.x + 3, v.bottom, r.w - 6, 2))
         surf.fill(LINE, (r.x + 3, v.bottom + 2, r.w - 6, 2))
         items = [("r", "Zoom In"), ("l", "Zoom Out"), ("a", "Choose" if p else "Place Marker"), ("journal", "Legend"), ("b", "Close")]

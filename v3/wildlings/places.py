@@ -3,6 +3,7 @@
 A spot is written as text: "prelude:17,14" (tile of a town), "world:50,63", "prelude/home:3,5" (tile of a room, as in
 data/rooms.py), "echo_hollow:24,8" (tile of a cave) or "@prelude/home" (in front of a door).
 """
+import functools
 import random
 
 from . import clock, land
@@ -415,3 +416,16 @@ class Deep(land.ChunkMap):
         opts = [(x0 + i, y0 + j) for j in range(3, 13) for i in range(3, 13)
                 if not self.is_solid(x0 + i, y0 + j) and (x0 + i, y0 + j) not in avoid and sum(not self.is_solid(x0 + i + a, y0 + j + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))) >= 3]
         return rng.choice(opts)
+
+
+@functools.lru_cache(1)
+def _cells():
+    """Which cells of the map's clouds (8 x 8 tiles, state.FOG_W x FOG_H) hold any land."""
+    w, sea = land.world(), bytes([land.WATER])
+    return [any(w.mat[y * w.w + x: y * w.w + x + 8].strip(sea) for y in range(j, j + 8)) for j in range(0, w.h, 8) for x in range(0, w.w, 8)]
+
+
+def known(st):
+    """How much of the land the player has uncovered, in percent."""
+    a = _cells()
+    return 100 * sum(b for b, dry in zip(st.fog_bits(), a) if dry) // sum(a)
