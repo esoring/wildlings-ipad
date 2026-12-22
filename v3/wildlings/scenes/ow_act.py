@@ -98,6 +98,17 @@ class Act:
         o = self.thing_at(x, y)
         return bool(o and o[0].startswith(("counter", "table", "stall", "market", "desk", "showcase")))
 
+    def behind_counter(self, x, y):
+        """Whoever stands behind the counter in front of the player, also a little to the side."""
+        if not self.is_counter(x, y):
+            return None
+        dx, dy = DIRS[self.player.dir]
+        for k in (0, 1, -1, 2, -2):
+            b = self.who_at(x + dx + (k if dy else 0), y + dy + (k if dx else 0))
+            if isinstance(b, Person) and (k == 0 or self.is_counter(x + (k if dy else 0), y + (k if dx else 0))):
+                return b
+        return None
+
     def hint_now(self):
         """(word, x, y) for the little sign over the thing in front of the player."""
         p = self.player
@@ -105,11 +116,10 @@ class Act:
             return None
         x, y = self.front()
         a = self.who_at(x, y)
-        if a is None and self.is_counter(x, y):
-            dx, dy = DIRS[p.dir]
-            b = self.who_at(x + dx, y + dy)
-            if isinstance(b, Person):
-                return "Talk", x + dx, y + dy - 1
+        if a is None:
+            b = self.behind_counter(x, y)
+            if b:
+                return "Talk", b.x, b.y - 1
         if isinstance(a, Wild):
             return None
         if a is not None:
@@ -123,7 +133,7 @@ class Act:
                 return ("Clear" if self.helper(CLEAR[o[0]][0]) else "Look"), x, y
             if o[0] == "chest" and self.chest_open(o[2]):
                 return None
-            if o[0] in LABEL and (o[0] not in ("bed", "bunk", "bigbed", "stove", "workbench") or True):
+            if o[0] in LABEL:
                 return LABEL[o[0]], x, y
         if (x, y) in self.area.texts:
             t = self.area.texts[(x, y)]
@@ -138,12 +148,10 @@ class Act:
             return
         p = self.player
         x, y = self.front()
-        a = self.who_at(x, y)
-        if a is None and self.is_counter(x, y):
-            dx, dy = DIRS[p.dir]
-            b = self.who_at(x + dx, y + dy)
-            a = b if isinstance(b, Person) else None
-        if a is not None and not a.moving:
+        a = self.who_at(x, y) or self.behind_counter(x, y)
+        if a is not None:
+            if a.moving and isinstance(a, Person):
+                a.path = []
             self.meet(a)
             return
         if self.teller.on_use(self.area.name, x, y):

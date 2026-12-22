@@ -389,7 +389,8 @@ class WorldMap(Scene):
         surf.set_clip(None)
         if self.legend:
             self.draw_legend(surf)
-        self.draw_info(surf, p)
+        if math.hypot(self.ux - self.me[0], self.uy - self.me[1]) > 1.2 or self.zi:
+            self.draw_info(surf, p)
         # header: day, time, how much is known
         st = self.st
         n = round(100 * sum(self.bits) / 560)
@@ -510,7 +511,7 @@ class WorldMap(Scene):
         y = q.y + 48
         x = q.x + 28
         f = mapart.face("player", 24)
-        rows = ["Player", "Town / City", "Landmark", "Dungeon / Cave", "Quest", "Marker", "Route", "Sea Route", "Mountain", "Forest", "Water", "Desert", "Snow"]
+        rows = ["Player", "Town / City", "Landmark", "Dungeon /|Cave", "Quest", "Marker", "Route", "Sea Route", "Mountain", "Forest", "Water", "Desert", "Snow"]
         for i, n in enumerate(rows):
             c = y + 14
             if i == 0:
@@ -533,7 +534,8 @@ class WorldMap(Scene):
                     surf.fill((226, 236, 255), (x - 14 + k * 11, c - 1, 7, 3))
             else:
                 patch(surf, i - 8, x, c)
-            text(surf, n, (q.x + 50, c - 9), "s", INK)
+            for k, part in enumerate(n.split("|")):
+                text(surf, part, (q.x + 50, c - 9 - (8 if "|" in n else 0) + k * 16), "s", INK)
             y += 30
         surf.fill((112, 122, 168), (q.x + 10, y + 3, q.w - 20, 2))
         nx, ny = q.centerx, y + 10

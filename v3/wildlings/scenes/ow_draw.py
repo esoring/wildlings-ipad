@@ -4,7 +4,7 @@ import random
 
 import pygame
 
-from .. import clock, fx, icons, land, mapart, people_gfx, places, settings, ui
+from .. import clock, fx, icons, land, living, mapart, people_gfx, places, settings, ui
 from ..actors import Drop
 from ..data.region import PLACES
 from ..settings import SCREEN_H, SCREEN_W, TILE
@@ -199,6 +199,7 @@ class Draw:
         if self.light_now != (255, 255, 255):
             fx.tint(surf, self.light_now)
         self.draw_lights(surf, cx, cy, lights)
+        self.living.draw_glow(surf, cx, cy)
         if a.outdoor:
             self.sky.draw(surf)
         if self.dark > 0.02:
@@ -323,10 +324,12 @@ class Draw:
         r = q.draw(surf, cx, cy, self)
         if r is None:
             return
-        tx, ty = q.x, q.y
-        if m.top_at(tx, ty) == land.GRASS or q.moving and m.top_at(q.px, q.py) == land.GRASS:
-            if q.kind != "critter" or True:
-                m.patch(surf, int(gx) - 16, int(gy) - 9, 32, 13, cx, cy)
+        u = getattr(q, "umbrella", None)
+        if u is not None and u is not False:
+            s = living.umbrella(u)
+            surf.blit(s, (x - 28 + (5 if q.dir == "left" else -5), y - q.height() - 14))
+        if m.top_at(q.x, q.y) == land.GRASS or q.moving and m.top_at(q.px, q.py) == land.GRASS:
+            m.patch(surf, int(gx) - 16, int(gy) - 9, 32, 13, cx, cy)
 
     def draw_boat(self, surf, q, x, y):
         bob = int(math.sin(self.t * 2.4) * 2)

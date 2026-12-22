@@ -756,6 +756,10 @@ class Living:
     def use(self, k, key, at):
         """Objects with a special use here. True if handled."""
         ow = self.ow
+        if ow.area.kind == "deep" and k in ("lyrestone", "campfire"):
+            from . import deep
+            ow.run_script(deep.harp(ow) if k == "lyrestone" else deep.fire(ow))
+            return True
         if key == "berry_empty":
             ow.say_quick("Only leaves. In a day or two there will be fruit again.")
             return True
@@ -925,7 +929,7 @@ class Living:
 # ---------------------------------------------------------------- places that are looked up once
 _trainers = None
 _slots = {}
-FEST_SPOT = {"prelude": (18, 16), "chorus": (32, 15), "rondo": (17, 14), "cadenza": (25, 15), "ariamere": (20, 15), "meadowsong": (22, 15), "embersong": (18, 14), "canticle": (15, 15)}
+FEST_SPOT = {"prelude": (18, 16), "chorus": (32, 15), "rondo": (17, 14), "cadenza": (25, 15)}
 
 
 def trainer_spots():
@@ -940,7 +944,7 @@ def trainer_spots():
     out = {}
 
     def good(x, y):
-        return m.inside(x, y) and reach[y * m.w + x] and not m.is_solid(x, y) and m.mat_at(x, y) not in (land.ROAD, land.WATER) and m.top_at(x, y) in (land.NONE, land.FLOWER, land.GRASS) and (x, y) not in used
+        return m.inside(x, y) and places.ZONE_KEYS[m.zone[y * m.w + x]] in ZONES and reach[y * m.w + x] and not m.is_solid(x, y) and m.mat_at(x, y) not in (land.ROAD, land.WATER) and m.top_at(x, y) in (land.NONE, land.FLOWER, land.GRASS) and (x, y) not in used
     for id_, t in folk.TRAINERS.items():
         px, py = P(*t[2])
         px, py = int(px), int(py)

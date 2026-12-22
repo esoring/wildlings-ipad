@@ -85,15 +85,15 @@ def pick(rows, rng=random):
     return rows[-1][0]
 
 
-def luck(st):
+def luck(st, zone=""):
     """How much more often other-coloured ones show up."""
     k = 1.0
     if st.buff_on("rare"):
         k *= 3
     if st.companion == "tamsin":
         k *= 1.5
-    if st.events.get("shimmer"):
-        k *= 4
+    if st.events.get("kind") == "shimmer" and st.events.get("zone") == zone:
+        k *= 6
     return k
 
 
@@ -101,9 +101,11 @@ def wild(st, zone, base, phase, weather, season, water=False, hidden=False, dept
     rows = table(zone, phase, weather, season, water, hidden, depth)
     if not rows:
         return None
+    if st.events.get("kind") == "swarm" and st.events.get("zone") == zone and not water:
+        rows = rows + [(st.events["species"], sum(w for _, w in rows) * 0.8)]
     lv = wild_level(st, base, rng) if zone != "undersong" else max(4, 26 + depth + rng.randint(-1, 2))
     sp = grown(pick(rows, rng), lv, rng, phase)
-    c = Creature(sp, lv, luck=luck(st), rng=rng)
+    c = Creature(sp, lv, luck=luck(st, zone), rng=rng)
     if hidden and rng.random() < 0.35:
         for k in rng.sample(range(6), 2):
             c.pot[k] = max(c.pot[k], rng.randint(12, 15))
@@ -187,7 +189,8 @@ def build(st, theirs, friends=(), size=None, kind="trainer", weather="clear", te
 
 def prize(teams, st):
     """Coins for beating trainers."""
-    return int(sum(12 + m.level * 9 for t in teams for m in t.members))
+    k = 1.5 if st.events.get("kind") == "bounty" else 1.0
+    return int(k * sum(12 + m.level * 9 for t in teams for m in t.members))
 
 
 def copy_team(t):

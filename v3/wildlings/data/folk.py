@@ -54,7 +54,7 @@ def _spots(place, s):
 
 
 people("prelude", """
-= ilse | Harper Ilse | healer | day haven 6,3 | role=healer
+= ilse | Harper Ilse | healer | day haven 5,3 | role=healer
 = bram | Bram | clerk | day shop 1,3 | role=clerk
 = quill | Mr. Quill | man_b | day map_house 6,4 / night map_house 11,6
   [first] Mind the ink! Oh, it is you. Alda's grandchild. Pip has talked about nothing else since breakfast.
@@ -114,7 +114,7 @@ people("prelude", """
   [autumn] I am raking the leaves into piles. A Whiskit is raking them out again. We are a good team.
 """)
 people("ariamere", """
-= nerin | Harper Nerin | healer | day haven 6,3 | role=healer
+= nerin | Harper Nerin | healer | day haven 5,3 | role=healer
 = lotte | Lotte | clerk_f | day shop 1,3 | role=clerk
 = delphine | Delphine | cook | day cafe 2,3 | role=cook
   [first] Welcome to the Second Movement! Sit wherever you like. Except there. That is where the poet sits.
@@ -152,16 +152,16 @@ people("ariamere", """
   [first] There are 212 coins in the fountain. Moss says I am not allowed to say how I know.
   [summer] Too hot for shoes. Too hot for school. Not too hot for ice cream.
   [has:Skiff] You have a BOAT? Can it be my boat too? On Sundays?
-= florin | Florin | bard | day 25,14 left / dusk 25,15 left / night wild/crossroads_inn 14,5 | gift=Tuning Fork
+= florin | Florin | bard | day 25,14 left / dusk 25,16 left / night wild/crossroads_inn 14,5 | gift=Tuning Fork
   [first] Requests? I know eleven songs. Nine of them are about the lake.
   [C8] They say you have heard the fifth verse. They say it cannot be sung. How am I supposed to earn my living with that?
   [gift] A good listener is worth more than a full hat. Take this. It is always right, that is more than I can say of myself.
   [storm] I play louder than the thunder! The thunder has better timing.
 """)
 people("cadenza", """
-= sorrel | Harper Sorrel | healer | day haven 6,3 | role=healer
+= sorrel | Harper Sorrel | healer | day haven 5,3 | role=healer
 = egon | Egon | clerk | day shop 1,3 | role=clerk
-= eleonore | Lady Eleonore | noble_f | day castle 12,7 / dusk castle 4,9 / night castle 16,8
+= eleonore | Lady Eleonore | noble_f | day castle 12,7 / dusk castle 5,9 / night castle 16,8
   [first] Welcome to Castle Cadenza. Please admire the ceiling. It took ninety years and three painters, and everybody looks at the floor.
   [A7] Two young people chasing each other across my roof at midnight. In my youth we at least asked first.
   Once a year the best trainers of Lirien play on our Grand Stage. The rest of the year we play cards.
@@ -196,7 +196,7 @@ people("cadenza", """
   [B7] The Spire has stopped humming! Now one can hear the ice sing. It does that, you know. It sings when it freezes.
 """)
 people("rondo", """
-= brannoc | Harper Brannoc | healer | day haven 6,3 | role=healer
+= brannoc | Harper Brannoc | healer | day haven 5,3 | role=healer
 = hedda | Hedda | clerk_f | day shop 1,3 | role=clerk
 = gudrun | Gudrun | worker | day smith_house 5,5 / dusk 22,8 / night smith_house 8,7
   [first] Speak up! I have been hitting iron for thirty years. I hear only the important things.
@@ -206,7 +206,7 @@ people("rondo", """
   [first] Volcano ash makes the best glaze. If only the volcano were not so attached to it.
   [gift] A pot is only finished when somebody has eaten out of it. Do me the honour.
   My pots all have a small mistake. That is so the clay knows we are friends.
-= bastian | Bastian | miner | day 31,8 / dusk 13,17 / night miner_house 6,6
+= bastian | Bastian | miner | day 33,8 / dusk 14,18 / night miner_house 6,6
   [first] The mine goes deeper than the church tower is high. We do not have a church tower. That is how deep it is.
   [B4] The Ferrox are back in the lower tunnels. They greet us now. It takes the whole shift.
   [!B4 B1] They have closed the lower tunnels. "Rest", it says on the sign. Since when do stones need rest?
@@ -217,11 +217,11 @@ people("rondo", """
 = elke | Elke | grandma | day weaver2_house 3,5 / dusk 25,24 / night weaver2_house 6,7
   [first] Autumn colours, that is all I weave. When you live in Rondo you have the pattern in front of the window.
   [autumn] There! That tree! That red! Do not blink, tomorrow it will be on the ground.
-= florian | Florian | gardener | day 31,22 w2 / dusk 24,17 w2 / night gardener_house 7,6 / wet gardener_house 7,6 | gift=Leaf Crystal
+= florian | Florian | gardener | day 33,22 w2 / dusk 24,17 w2 / night gardener_house 7,6 / wet gardener_house 7,6 | gift=Leaf Crystal
   [first] My biggest pumpkin last year was as big as a Mossnail. It turned out that it was a Mossnail.
   [autumn] Three hundred pounds, and still growing! I sing to it. Pumpkins like marches.
   [gift] This was in the middle of my best pumpkin. No idea how it got in. You will know what to do with it.
-= pendel | Master Pendel | clockmaker | day clocktower 4,7 / night clocktower 7,8 | gift=Old Gear
+= pendel | Master Pendel | clockmaker | day clocktower 5,7 / night clocktower 7,8 | gift=Old Gear
   [first] Tick. Tock. Do you hear that? The tock is late. The tock has been late since the storm twenty years ago.
   [S_gears] Tick, tock, tick, tock. Perfect! I do not know what to do with myself any more.
   [B8] A Metronome that big... I made a wheel for it, when I was young. I did not ask what it was for. One should always ask.
@@ -233,14 +233,14 @@ people("rondo", """
   [A8] Ottilie Quill, mapmaker. I polished the letters myself.
 """)
 people("meadowsong", """
-= clover | Harper Clover | healer | day haven 6,3 | role=healer
+= clover | Harper Clover | healer | day haven 5,3 | role=healer
 = posy | Posy | clerk_f | day shop 1,3 | role=clerk
 = jost | Jost | farmer | day 29,19 w2 / dusk 25,14 w1 / night farm_house 6,7 / wet farm_house 6,7 | gift=Harvest Pie
   [first] Wheat grows in four-four time. Barley in three-four. That is why you never sow them next to each other.
   [B2] They came for my scarecrows! Who puts a machine into a scarecrow? It had such a kind face.
   [autumn] Harvest! If you have hands, take a basket. If you have paws, get off the basket.
   [gift] You walked around my field and not through it. That is rarer than a rare Fluffin.
-= magda | Magda | farmer_f | day 34,24 w2 / dusk 33,14 w1 / night farm_house 9,6 / wet farm_house 9,6
+= magda | Magda | farmer_f | day 34,25 w2 / dusk 33,14 w1 / night farm_house 9,6 / wet farm_house 9,6
   [first] The left row is mine, the right row is the Nibbits'. We have an agreement. They do not know about it.
   [B2] It was so quiet on the fields that I could hear the clouds. I never want to hear the clouds again.
   [spring] Everything at once! Sowing, weeding, lambing, and Jost has lost his hat.
@@ -256,7 +256,7 @@ people("meadowsong", """
   [first] I can whistle so that the Joeyjabs come! I cannot whistle so that they go away again.
   [A2] Three twins in the barn! I said from the beginning that the third one did not count right.
   [has:Whistle] That is Rudi's whistle! Everybody in the village has tried it. Nobody has washed it.
-= mia | Mia | girl | day 21,17 w2 / dusk 18,17 w2 / night weaver3_house 7,7 / wet weaver3_house 7,7
+= mia | Mia | girl | day 21,17 w2 / dusk 19,17 w2 / night weaver3_house 6,6 / wet weaver3_house 6,6
   [first] This is the bronze Fawnlet. If you stroke its nose, you get a wish. Its nose is already very thin.
   [B8] My Fluffin sings again! Off-key, just like before!
 = willa | Willa | ranger_f | day 8,22 / dusk 9,22 / night haven 11,8 / wet weaver3_house 8,6 | role=sanctuary
@@ -267,7 +267,7 @@ people("meadowsong", """
   [rain] When it rains, bees play cards. I am convinced of it.
 """)
 people("chorus", """
-= juno | Harper Juno | healer | day haven 6,3 | role=healer
+= juno | Harper Juno | healer | day haven 5,3 | role=healer
 = sanna | Sanna | clerk_f | day shop 1,3 | role=clerk
 = theo | Theo | clerk | day shop 7,3 | role=sheets
 = ruben | Ruben | merchant | day shop 13,3 | role=trader
@@ -278,7 +278,7 @@ people("chorus", """
   [first] Welcome to the Sordine Foundation for Rest. Please lower your voice. Lower. Lower. Thank you.
   [A3] The exhibition is closed. The display case is empty. I would prefer not to talk about it, and I prefer not to talk about anything.
   [B8] We are a library now. It turns out that I was born for this.
-= brine | Captain Brine | captain | day 34,25 / dusk 31,25 / night captain_house 6,7
+= brine | Captain Brine | captain | day 34,24 / dusk 31,25 / night captain_house 6,7
   [first] The Andantino is loading. She is always loading. If she ever stops loading, she sinks.
   [S_skiff] That skiff of yours sails like a dream. A wobbly dream, but a dream.
   [storm] Nobody sails in this! Except the grey ship out there. But that one has been sailing in it for eighty years.
@@ -313,7 +313,7 @@ people("chorus", """
   [cup_won] I saw your final! I was on a flagpole. It was not allowed.
 """)
 people("embersong", """
-= saffi | Harper Saffi | healer | day haven 6,3 | role=healer
+= saffi | Harper Saffi | healer | day haven 5,3 | role=healer
 = kai | Kai | clerk | day shop 1,3 | role=clerk
 = koi | Granny Koi | bath | day bathhouse 11,4 | role=bath
 = toma | Toma | man | day lantern_house 6,4 / dusk 14,13 / night 17,14 w3 / wet lantern_house 6,4 | gift=Festival Dumplings
@@ -341,7 +341,7 @@ people("embersong", """
   [ash] That is not snow. Do not put out your tongue.
 """)
 people("canticle", """
-= omar | Harper Omar | healer | day haven 6,3 | role=healer
+= omar | Harper Omar | healer | day haven 5,3 | role=healer
 = yusra | Yusra | clerk_f | day shop 1,3 | role=clerk
 = ibis | Dr. Ibis | scholar | day scholar_tent 5,4 / dusk 15,13 / night scholar_tent 8,5
   [first] Twenty years ago there stood the greatest concert hall in the world. We are digging it out with teaspoons.

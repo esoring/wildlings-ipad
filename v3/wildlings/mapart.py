@@ -11,8 +11,8 @@ CELL = 8 * PX
 COLS, ROWS = 38, 26
 W, H = 304 * PX, 208 * PX
 _base = {"tag": None, "pic": None}
-_view = {"tag": None, "pic": None, "bits": None, "mini": None}
-_puffs, _small, _faces = [], {}, {}
+_view = {"tag": None, "pic": None, "bits": None, "mini": None, "raw": None}
+_puffs, _small, _faces, _sea = [], {}, {}, []
 SEA = [         # ferry lines: name of the ports, way points in tiles
     ("strand", "chorus", [(24, 78), (10, 88), (3, 104), (8, 132), (14, 156), (30, 172), (66, 192), (108, 190), (134, 178)]),
     ("chorus", "palmsong", [(134, 178), (112, 188), (88, 194), (62, 188)]),
@@ -61,6 +61,17 @@ def base(seasons):
     return _base["pic"]
 
 
+def seen_cells(bits):
+    """Known cells; the open sea hides nothing, so it is never covered."""
+    if not _sea:
+        m, w = land.world(), 304
+        wet = [all(m.mat[(j * 8 + r) * w + i * 8:(j * 8 + r) * w + i * 8 + 8].count(land.WATER) == 8 for r in range(8)) for j in range(ROWS) for i in range(COLS)]
+        for j in range(ROWS):
+            for i in range(COLS):
+                _sea.append(all(wet[jj * COLS + ii] for jj in range(max(0, j - 1), min(ROWS, j + 2)) for ii in range(max(0, i - 1), min(COLS, i + 2))))
+    return [1 if b or o else 0 for b, o in zip(bits, _sea)]
+
+
 def puffs():
     if not _puffs:
         rng = random.Random(5)
@@ -68,11 +79,13 @@ def puffs():
             s = pygame.Surface((46, 42), pygame.SRCALPHA)
             blobs = [(23 + rng.randint(-10, 10), 22 + rng.randint(-5, 6), rng.randint(8, 13)) for _ in range(6)] + [(23, 23, 16)]
             for x, y, r in blobs:
-                pygame.draw.circle(s, (90, 102, 150), (x, y + 2), r)
+                pygame.draw.circle(s, (128, 146, 196), (x, y + 2), r)
             for x, y, r in blobs:
-                pygame.draw.circle(s, (122, 136, 184), (x, y - 1), r - 1)
+                pygame.draw.circle(s, (176, 192, 228), (x, y - 1), r - 1)
             for x, y, r in blobs:
-                pygame.draw.circle(s, (150, 164, 206), (x - 2, y - 4), max(3, r - 6))
+                pygame.draw.circle(s, (206, 218, 242), (x - 1, y - 3), max(3, r - 4))
+            for x, y, r in blobs[:4]:
+                pygame.draw.circle(s, (228, 236, 250), (x - 3, y - 6), max(2, r - 8))
             _puffs.append(pygame.transform.scale(s, (92, 84)))
     return _puffs
 
@@ -87,6 +100,7 @@ def view(seasons, bits):
     """The picture with clouds over unknown cells; only what has changed is painted again."""
     tag = tuple(seasons)
     b = base(seasons)
+    raw, bits = bits, seen_cells(bits)
     if _view["tag"] != tag or _view["pic"] is None:
         pic = b.copy()
         for j in range(-1, ROWS + 1):
@@ -100,7 +114,7 @@ def view(seasons, bits):
     gone = any(old[n] and not bits[n] for n in range(COLS * ROWS))
     if gone:                                    # another game was loaded
         _view["pic"] = None
-        return view(seasons, bits)
+        return view(seasons, raw)
     for n in new:
         i, j = n % COLS, n // COLS
         r = pygame.Rect((i - 1) * CELL, (j - 1) * CELL, 3 * CELL, 3 * CELL).clip(pic.get_rect())
@@ -119,8 +133,9 @@ def view(seasons, bits):
 
 def mini(seasons, bits):
     """Half as large, for the little map in the corner."""
-    if _view["tag"] != tuple(seasons) or _view["bits"] != bits:
+    if _view["tag"] != tuple(seasons) or _view["raw"] != bits:
         view(seasons, bits)
+        _view["raw"] = list(bits)
     return _view["mini"]
 
 

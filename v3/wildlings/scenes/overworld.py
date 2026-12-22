@@ -1,9 +1,8 @@
 """Walking through Lirien: movement, meetings, doors, battles and everything that starts a scene."""
 import random
 
-import pygame
 
-from .. import audio, clock, encounters, fx, land, living, people_gfx, places, settings, touch, ui
+from .. import audio, clock, deep, encounters, fx, land, living, people_gfx, places, settings, touch, ui
 from ..actors import RUN, SNEAK, WALK, Critter, Friend, Partner, Person, Player, Prop, Wild
 from ..data.cast import CAST
 from ..data.region import PLACES, ZONES
@@ -100,6 +99,9 @@ class Overworld(Draw, Act, ui.Scene):
         self.build_statics()
         self.refresh_people(True)
         self.living.enter(old)
+        self.deep = None
+        if self.area.kind == "deep":
+            deep.dress(self)
         z = self.area.zone(x, y)
         self.zone = ""
         self.enter_zone(z, first=True)
@@ -114,6 +116,7 @@ class Overworld(Draw, Act, ui.Scene):
         st.depth = depth
         st.counters["deep_seed"] = st.counters.get("deep_seed", 0) + 1
         st.records["deep"] = max(st.records.get("deep", 0), depth)
+        st.taken = {t for t in st.taken if not t.startswith("undersong:")}
         return "undersong:%d:%d" % (depth, st.counters["deep_seed"])
 
     def place_name(self):
@@ -144,7 +147,8 @@ class Overworld(Draw, Act, ui.Scene):
                 st.caves.add(z)
                 st.bump("zones")
                 self.discovery(self.area.title(), "New place discovered", "cave")
-            elif self.area.title():
+            else:
+                self.banner = None
                 self.show_banner()
         self.play_music()
 
@@ -624,14 +628,14 @@ class Overworld(Draw, Act, ui.Scene):
             if d:
                 self.go_in(d)
                 return
-            if n % 2 == 0 and st.explore(p.x, p.y):
-                self.fog_new.append((p.x, p.y))
+            if n % 2 == 0:
+                st.explore(p.x, p.y)
             z = a.zone(p.x, p.y)
             if z != self.zone:
                 self.enter_zone(z)
                 self.look_at_sky()
         elif a.kind == "deep":
-            if self.deep_step():
+            if deep.stepped(self):
                 return
         if self.teller.on_step():
             return

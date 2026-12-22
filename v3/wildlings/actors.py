@@ -201,7 +201,7 @@ class Person(Actor):
         self.wander, self.still = wander, still
         self.wait = random.uniform(1, 4)
         self.busy = False                    # a script holds this person
-        self.umbrella = False
+        self.umbrella = None                 # colour number of an open umbrella
         self.greeted = False
 
     def update(self, dt, ow):
