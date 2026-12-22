@@ -10,6 +10,8 @@ from hd import mix, spline
 
 LIT = (255, 222, 130)
 # kind: (tiles wide, height of the picture in units, frames, variants)
+import furniture_hd as FU
+
 SPEC = {
     "lamp": (1, 44, 1, 1), "streetlamp": (1, 56, 1, 1), "lantern": (1, 40, 1, 1), "torch": (1, 40, 4, 1), "bench": (2, 28, 1, 1),
     "banner": (1, 52, 4, 3), "barrels": (2, 34, 1, 1), "crates": (1, 36, 1, 1), "haystack": (1, 32, 1, 1), "cart": (2, 36, 1, 1),
@@ -26,6 +28,7 @@ SPEC = {
     "dolmen": (3, 56, 1, 1), "shipwreck": (6, 90, 1, 1), "machine": (2, 52, 2, 1), "gate": (2, 50, 2, 1), "pedestal": (1, 34, 1, 1),
 }
 M = 10                        # free units left and right
+SPEC.update(FU.SPEC)
 
 
 def _snow(sp, base, s, name):
@@ -41,6 +44,8 @@ def leaves(s):
 def draw(kind, var, s, f=0, dry=False):
     """s: season 0-3, f: frame."""
     FA._texture()
+    if kind in FU.SPEC:
+        return FU.draw(kind, var, s, f, dry)
     tw, hh, nf, nv = SPEC[kind]
     W = tw * 16 + 2 * M
     sp = hd.Canvas(W, hh, 2.0, floor=hh - 1, dry=dry)
@@ -920,6 +925,8 @@ def pack(fn, night=("lit",), S=2.0):
             t = int(nm.split(".")[1])
             r = hd.ramp(LIT, True)
             nt = (r[min(7, t + 2)] if t < 8 else r[0],) * 4
+        elif base == "sky":
+            nt = tuple(hd.mix(c, (24, 30, 74), 0.86) for c in day)
         else:
             nt = day
         key = (day, nt)
@@ -927,7 +934,8 @@ def pack(fn, night=("lit",), S=2.0):
             index[key] = len(index) + 1
             table.append(key)
         out[code == c] = index[key]
-    out[:2] = 0                                       # contour that wrapped around from the lower edge
+    out[:2] = 0                                       # contour that wrapped around from the other edge
+    out[-4:] = 0
     ys, xs = np.where(out.any(1))[0], np.where(out.any(0))[0]
     y0, x0 = int(ys[0]), int(xs[0])
     return out[y0:int(ys[-1]) + 1, x0:int(xs[-1]) + 1], table, (x0, y0)
@@ -937,7 +945,7 @@ def thing(kind, var=0, f=0):
     """Offset is relative to the lower left corner of the footprint, in pixels."""
     a, table, (x0, y0) = pack(lambda s, dry: draw(kind, var, s, f, dry))
     hh = SPEC[kind][1]
-    return a, table, (x0 - M * 2, y0 - (hh - 4) * 2 - 4)
+    return a, table, (x0 - M * 2, y0 - (hh - 4) * 2 - 4 + (9 if kind in FU.WALL else 0))
 
 
 def ground_thing(kind, var=0):

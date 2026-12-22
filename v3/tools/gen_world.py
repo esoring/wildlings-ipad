@@ -307,6 +307,23 @@ def sprite(key):
     return key, bytes(raw), [f[0].shape[1], f[0].shape[0], off[0], off[1], len(f), len(table), int(night), info]
 
 
+def all_things():
+    """Every sprite the game can show: from the land, the caves and rooms, and all furniture one can own."""
+    import struct
+    import zlib
+    import furniture_hd
+    from wildlings.data.caves import CAVES
+    from wildlings.data.rooms import ROOMS
+    with open(os.path.join(ASSETS, "world.bin"), "rb") as f:
+        f.read(4)
+        head = json.loads(zlib.decompress(f.read(struct.unpack("<I", f.read(4))[0])))
+    keys = [o[0] for o in head["objects"]] + EXTRA + ["blades:0"]
+    keys += [t[0] for c in CAVES.values() for t in c.get("things", ())]
+    keys += [t[0] for r in ROOMS.values() for t in r["f"] + r["w"]]
+    keys += ["%s:%d" % (k, v) for k, sp in furniture_hd.SPEC.items() for v in range(sp[3])]
+    return keys
+
+
 def things(keys):
     p = Pack(b"WLT1")
     p.head["s"] = {}
@@ -387,10 +404,13 @@ def bake(quick=False):
                 "zone": p.add(layer(w.zone)), "quarter": p.add(layer(q)), "reach": p.add(layer(w.reach))})
     p.write(os.path.join(ASSETS, "world.bin"))
     print("  %d objects, %d doors, %d secrets" % (len(objs), len(doors), len(w.secrets)))
-    things([o[0] for o in objs] + EXTRA + ["blades:0"])
+    things(all_things())
 
 
 if __name__ == "__main__":
     t = time.time()
-    bake("--quick" in sys.argv)
+    if "--things" in sys.argv:
+        things(all_things())
+    else:
+        bake("--quick" in sys.argv)
     print("%.0f s" % (time.time() - t))
