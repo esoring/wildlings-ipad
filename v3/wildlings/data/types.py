@@ -128,3 +128,5 @@ TIME_SPAWN = {
     "day": {"BUG": 1.3, "GRASS": 1.2, "SHADE": 0.6, "SPIRIT": 0.6},
     "dawn": {"GALE": 1.4, "MYSTIC": 1.3},
 }
+
+TYPE_NAMES = {t: t.capitalize() for t in TYPES}

@@ -4,7 +4,7 @@ import os
 import pygame
 
 from . import settings as S
-from .data.types import TYPE_COLORS
+from .data.types import TYPE_COLORS, TYPE_NAMES
 from .settings import SCREEN_H, SCREEN_W
 
 NAVY, NAVY_D, NAVY_L = (43, 51, 82), (30, 36, 60), (62, 73, 112)
@@ -268,11 +268,8 @@ def badge(surf, s, x, y, color, w=None, ink=(255, 255, 255), size="s"):
     return pygame.Rect(x, y, w, h)
 
 
-TYPE_NAMES = {"NORMAL": "Normal", "MYSTIC": "Mystic", "SPIRIT": "Spirit"}
-
-
 def type_badge(surf, t, x, y, w=74):
-    return badge(surf, t.capitalize(), x, y, tuple(int(c * 0.92) for c in TYPE_COLORS[t]), w)
+    return badge(surf, TYPE_NAMES[t], x, y, tuple(int(c * 0.92) for c in TYPE_COLORS[t]), w)
 
 
 def types_row(surf, types, x, y, w=74, gap=6):
@@ -663,6 +660,122 @@ class Dialogue(Scene):
                 self.sfx("ok")
                 self.close(i)
             self.zone(q, go)
+
+
+class Menu(Scene):
+    """A small list of options over the picture: [(label, icon or None, enabled)] -> on_close(index or None)."""
+    opaque = False
+
+    def __init__(self, game, items, pos=None, title=None, i=0, w=0):
+        super().__init__(game)
+        self.items = [(it, None, True) if isinstance(it, str) else tuple(it) + (True,) * (3 - len(it)) for it in items]
+        self.i, self.title = i, title
+        ic = any(it[1] for it in self.items)
+        self.rh = 42 if len(self.items) < 9 else 36
+        self.w = max(w, max(width(it[0], "l") for it in self.items) + (92 if ic else 56), width(title, "l") + 40 if title else 0)
+        self.h = self.rh * len(self.items) + 20 + (38 if title else 0)
+        x, y = pos or ((SCREEN_W - self.w) // 2, (SCREEN_H - self.h) // 2)
+        self.r = pygame.Rect(max(10, min(SCREEN_W - 10 - self.w, x)), max(10, min(SCREEN_H - 10 - self.h, y)), self.w, self.h)
+        self.ic = ic
+
+    def act(self, a):
+        n = len(self.items)
+        if a in ("up", "down"):
+            self.i = (self.i + (1 if a == "down" else -1)) % n
+            self.sfx("move")
+        elif a == "a":
+            self.choose(self.i)
+        elif a == "b":
+            self.sfx("back")
+            self.close(None)
+
+    def choose(self, i):
+        self.i = i
+        if self.items[i][2]:
+            self.sfx("ok")
+            self.close(i)
+        else:
+            self.sfx("no")
+
+    def tap(self, pos):
+        if not super().tap(pos) and not self.r.collidepoint(pos):
+            self.sfx("back")
+            self.close(None)
+        return True
+
+    def draw(self, surf):
+        from . import icons
+        self.hot = []
+        panel(surf, self.r, "window")
+        y = self.r.y + 10
+        if self.title:
+            text(surf, self.title, (self.r.centerx, y + 2), "l", GOLD, "center", shadow=EDGE)
+            y += 38
+        for i, (label, icon, on) in enumerate(self.items):
+            q = pygame.Rect(self.r.x + 8, y + i * self.rh, self.r.w - 16, self.rh - 3)
+            if i == self.i:
+                panel(surf, q, "pick", False)
+            x = q.x + 12
+            if self.ic:
+                if icon:
+                    icons.draw(surf, icon, (x, q.centery - 14), 28, grey=not on)
+                x += 38
+            elif i == self.i:
+                cursor(surf, q.x + 8, q.centery, self.t)
+                x += 14
+            else:
+                x += 14
+            text(surf, label, (x, q.centery - height("l") // 2), "l", OFF if not on else INK if i == self.i else DIM)
+            self.zone(q, lambda i=i: self.choose(i))
+
+
+class Amount(Scene):
+    """Asks for a number -> on_close(n or None). line(n) gives the text under it."""
+    opaque = False
+
+    def __init__(self, game, title, top, line=None, icon=None, n=1):
+        super().__init__(game)
+        self.title, self.top, self.line, self.icon, self.n = title, max(1, top), line, icon, n
+        self.r = pygame.Rect(SCREEN_W // 2 - 210, 190, 420, 220)
+
+    def add(self, d):
+        old = self.n
+        self.n = max(1, min(self.top, self.n + d)) if not (d == -1 and self.n == 1) else self.top if self.t > 0.2 else 1
+        if d == 1 and old == self.top:
+            self.n = 1
+        self.sfx("move")
+
+    def act(self, a):
+        d = {"up": 1, "down": -1, "right": 10, "left": -10}.get(a)
+        if d:
+            self.add(d)
+        elif a == "a":
+            self.sfx("ok")
+            self.close(self.n)
+        elif a == "b":
+            self.sfx("back")
+            self.close(None)
+
+    def draw(self, surf):
+        from . import icons
+        self.hot = []
+        dim(surf, 100)
+        self.zone((0, 0, SCREEN_W, SCREEN_H), lambda: self.act("b"))
+        self.zone(self.r, lambda: None)
+        panel(surf, self.r, "window")
+        text(surf, self.title, (self.r.centerx, self.r.y + 14), "l", INK, "center", shadow=EDGE)
+        if self.icon:
+            icons.draw(surf, self.icon, (self.r.x + 24, self.r.y + 62), 48)
+        text(surf, "%d" % self.n, (self.r.centerx, self.r.y + 62), "x", GOLD, "center", shadow=EDGE)
+        text(surf, "of %d" % self.top, (self.r.centerx, self.r.y + 104), "s", DIM, "center")
+        for k, (lab, d) in enumerate((("-10", -10), ("-1", -1), ("+1", 1), ("+10", 10))):
+            q = pygame.Rect(self.r.x + (24 if k < 2 else 268) + (k % 2) * 66, self.r.y + 116, 60, 34)
+            panel(surf, q, "button", False)
+            text(surf, lab, (q.centerx, q.y + 9), "s", INK, "center")
+            self.zone(q, lambda d=d: self.add(d))
+        if self.line:
+            text(surf, self.line(self.n), (self.r.centerx, self.r.y + 156), "s", INK, "center")
+        hints(surf, self, [("a", "Yes"), ("b", "No")], self.r.centerx, self.r.bottom - 36, "center")
 
 
 class Fade(Scene):

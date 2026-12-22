@@ -1197,6 +1197,33 @@ def status(i, n, kw):
         symbol(i, {"burn": "FIRE", "poison": "TOXIC", "para": "VOLT", "chill": "FROST"}[n[3:]], 12, 12, 1.0, m)
 
 
+@icon(*["p_" + t for t in TYPES], "p_note", "p_heart", "p_star", "p_ring", "p_puff", "p_bubble", "p_petal", "p_up", "p_down")
+def particle(i, n, kw):
+    t = n[2:]
+    if t == "note":
+        i.note(7.6, 18.6, i.m((255, 226, 130), "smooth", True), 1.2)
+    elif t == "heart":
+        small(i, "heart", kw)
+    elif t == "star":
+        i.star(12, 12, 11, i.m((255, 244, 180), "smooth", True), 0.34, 4)
+    elif t == "ring":
+        c = i.m(WHITE, "smooth", True)
+        i.chain([(12 + math.cos(a) * 9.6, 12 + math.sin(a) * 9.6, 1.2) for a in np.linspace(0, 6.283, 25)], c, line=False)
+    elif t == "puff":
+        cloud(i, 12, 12, 1.5, i.m((240, 240, 246)))
+    elif t == "bubble":
+        i.ell(12, 12, 9, 9, i.m((190, 226, 255), "gloss"))
+        i.iell(8.6, 8.4, 2.0, 1.4, i.c.ink("hl", WHITE), rot=-0.6)
+    elif t == "petal":
+        i.ell(12, 12, 5, 9, i.m((255, 170, 204)), rot=0.7)
+    elif t in ("up", "down"):
+        ui(i, "arrow_" + t, kw)
+    else:
+        c = {"SHADE": (120, 90, 170), "NORMAL": (246, 240, 226), "GALE": (214, 240, 255), "METAL": (214, 220, 236), "EARTH": (206, 160, 104)}.get(t, hd.mix(TC(t), WHITE, 0.18))
+        solid = t in ("STONE", "EARTH", "METAL", "BRAWL")
+        symbol(i, t, 12, 12, 1.35, i.m(c, "rock" if t == "STONE" else "smooth", not solid))
+
+
 ALIAS = {"Sheet": "sheet"}
 
 

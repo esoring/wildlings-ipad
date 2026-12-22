@@ -1,505 +1,265 @@
-"""Ambient life for the overworld: particles, weather, smoke, light and shadows.
-
-Everything here is cosmetic. Particles live in world coordinates (pixels) and
-are only spawned around the camera, so cost stays constant on big maps.
-"""
+"""Light, weather and particles, shared by the battles and the land."""
 import math
-import random as _random
+import os
+import random
+import struct
+import zlib
 
 import pygame
 
-from .settings import SCREEN_W, SCREEN_H, TILE
+from . import icons, settings
+from .settings import SCREEN_H, SCREEN_W
 
-# Cosmetic randomness gets its own generator so it never disturbs gameplay rolls.
-random = _random.Random()
+_cache = {}
 
-_glows = {}
+
+def _keep(key, fn, limit=600):
+    s = _cache.get(key)
+    if s is None:
+        if len(_cache) > limit:
+            for k in list(_cache)[:200]:
+                del _cache[k]
+        s = _cache[key] = fn()
+    return s
 
 
 def glow(radius, color):
-    """A soft radial light, blitted with BLEND_RGB_ADD."""
-    key = (radius, color)
-    if key not in _glows:
-        s = pygame.Surface((radius * 2, radius * 2))
-        s.fill((0, 0, 0))
-        for r in range(radius, 0, -1):
-            t = 1 - r / radius
-            k = t * t
-            pygame.draw.circle(s, tuple(int(c * k) for c in color), (radius, radius), r)
-        _glows[key] = s
-    return _glows[key]
-
-
-_vignettes = {}
-
-
-def vignette(kind):
-    """Darkness with a soft hole of light, sized 2x the screen."""
-    if kind not in _vignettes:
-        w, h = SCREEN_W * 2, SCREEN_H * 2
-        s = pygame.Surface((w, h), pygame.SRCALPHA)
-        dark, inner, outer = {"cave": ((8, 6, 14), 170, 520), "ruins": ((20, 6, 34), 200, 620)}[kind]
-        s.fill(dark + (205 if kind == "cave" else 150,))
-        steps = 40
+    """Soft light to blit with BLEND_RGB_ADD."""
+    def make():
+        r = max(2, int(radius))
+        s = pygame.Surface((r * 2, r * 2))
+        steps = min(14, r)
         for i in range(steps):
-            t = i / steps
-            r = int(outer - (outer - inner) * t)
-            a = int((205 if kind == "cave" else 150) * (1 - t) ** 1.6)
-            pygame.draw.circle(s, dark + (a,), (w // 2, h // 2), r)
-        _vignettes[kind] = s
-    return _vignettes[kind]
+            k = (i + 1) / steps
+            pygame.draw.circle(s, [int(c * k * k) for c in color], (r, r), int(r * (1 - i / steps)))
+        return s.convert()
+    return _keep(("glow", int(radius), tuple(color)), make)
 
 
-_clouds = {}
+def add_glow(surf, x, y, radius, color):
+    g = glow(radius, color)
+    surf.blit(g, (int(x) - g.get_width() // 2, int(y) - g.get_height() // 2), special_flags=pygame.BLEND_RGB_ADD)
 
 
-def cloud_shadow(seed):
-    if seed not in _clouds:
-        rng = _random.Random(seed)
-        w, h = rng.randint(260, 420), rng.randint(140, 220)
-        s = pygame.Surface((w, h), pygame.SRCALPHA)
-        for _ in range(7):
-            rx, ry = rng.randint(w // 5, w // 3), rng.randint(h // 4, h // 3)
-            cx, cy = rng.randint(rx, w - rx), rng.randint(ry, h - ry)
-            pygame.draw.ellipse(s, (20, 40, 60, 255), (cx - rx, cy - ry, rx * 2, ry * 2))
-        s.set_alpha(34)
-        _clouds[seed] = s
-    return _clouds[seed]
+def sprite(name, size, turn=0, alpha=255):
+    """A particle picture in steps of size, turn (of 12) and alpha."""
+    size = max(4, int(size) // 2 * 2)
+    alpha = max(0, min(255, int(alpha) // 32 * 32 + 31))
+    turn = int(turn) % 12
+
+    def make():
+        s = icons.get(name, size)
+        if turn:
+            s = pygame.transform.rotate(s, turn * 30)
+        if alpha < 255:
+            s = s.copy()
+            s.fill((255, 255, 255, alpha), special_flags=pygame.BLEND_RGBA_MULT)
+        return s
+    return _keep((name, size, turn, alpha), make)
 
 
-# ---------------------------------------------------------------------------
-class P:
-    __slots__ = ("kind", "x", "y", "vx", "vy", "life", "age", "col", "size", "seed")
+class Particles:
+    """A handful of little pictures and streaks that fly about."""
 
-    def __init__(self, kind, x, y, vx=0.0, vy=0.0, life=3.0, col=(255, 255, 255), size=2):
-        self.kind, self.x, self.y, self.vx, self.vy = kind, x, y, vx, vy
-        self.life, self.age, self.col, self.size = life, 0.0, col, size
-        self.seed = random.random() * 100
+    def __init__(self, limit=170):
+        self.p = []
+        self.limit = limit
 
+    def add(self, name, x, y, vx=0.0, vy=0.0, life=0.6, size=20, grow=0.0, grav=0.0, spin=0.0, delay=0.0, drag=0.0, turn=0.0, fade=True, light=None, curve=0.0):
+        if len(self.p) < self.limit:
+            self.p.append([name, x, y, vx, vy, life, life, size, grow, grav, spin, delay, drag, turn, fade, light, curve])
 
-AMBIENT = {
-    # theme: list of (kind, target count)
-    "meadow": [("butterfly", 4), ("petal", 10)],
-    "forest": [("leaf", 14), ("firefly", 12), ("butterfly", 2)],
-    "coast": [("gull", 2), ("butterfly", 2), ("spray", 8)],
-    "cave": [("dust", 26)],
-    "volcano": [("ember", 30), ("ash", 16)],
-    "snow": [("snow", 70)],
-    "ruins": [("wisp", 22)],
-    "summit": [("sparkle", 26), ("wind", 6)],
-    "city": [("leaf", 5), ("butterfly", 1)],
-    "industrial": [("ash", 12), ("dust", 8)],
-    "neon": [("sparkle", 16), ("snow", 14)],
-    "desert": [("dust", 16)],
-    "oasis": [("butterfly", 3), ("petal", 5)],
-    "marsh": [("firefly", 16), ("leaf", 5)],
-}
-
-
-BATTLE_KINDS = {"petal", "leaf", "firefly", "dust", "ember", "ash", "snow", "wisp", "sparkle", "butterfly"}
-
-
-class Ambient:
-    def __init__(self, theme, map_w, map_h, outdoors=True, battle=False):
-        self.theme = theme
-        self.battle = battle
-        self.parts = []
-        self.map_w, self.map_h = map_w, map_h
-        self.wind = 1.0
-        self.t = 0.0
-        self.clouds = []
-        if theme in ("meadow", "coast", "forest", "snow", "city", "desert", "oasis", "marsh", "industrial") \
-                and outdoors:
-            rng = _random.Random(theme)
-            for i in range(5):
-                self.clouds.append([rng.uniform(-400, map_w + 400), rng.uniform(-200, map_h), i + hash(theme) % 7,
-                                    rng.uniform(14, 24)])
-
-    # -- spawning ------------------------------------------------------
-    def _spawn(self, kind, cam, anywhere):
-        cx, cy = cam
-        rng = random
-        x = cx + rng.uniform(-60, SCREEN_W + 60)
-        y = cy + rng.uniform(-60, SCREEN_H + 60)
-        if kind == "butterfly":
-            col = rng.choice([(255, 250, 250), (255, 220, 90), (250, 150, 200), (150, 200, 255), (255, 170, 80)])
-            return P(kind, x, y, life=rng.uniform(10, 20), col=col)
-        if kind == "petal":
-            if not anywhere:
-                x = cx - 30
-            col = rng.choice([(255, 210, 225), (255, 255, 255), (255, 240, 180)])
-            return P(kind, x, y, rng.uniform(25, 45), rng.uniform(4, 12), rng.uniform(8, 14), col)
-        if kind == "leaf":
-            if not anywhere:
-                y = cy - 20
-            col = rng.choice([(110, 170, 70), (200, 150, 50), (220, 110, 50), (150, 190, 80)])
-            return P(kind, x, y, rng.uniform(-8, 14), rng.uniform(18, 30), rng.uniform(8, 14), col)
-        if kind == "firefly":
-            return P(kind, x, y, life=rng.uniform(6, 12), col=(200, 255, 120))
-        if kind == "dust":
-            return P(kind, x, y, rng.uniform(-4, 4), rng.uniform(-3, 3), rng.uniform(6, 12), (220, 210, 200))
-        if kind == "ember":
-            if not anywhere:
-                y = cy + SCREEN_H + 10
-            col = rng.choice([(255, 140, 40), (255, 200, 80), (255, 100, 40)])
-            return P(kind, x, y, rng.uniform(-6, 6), rng.uniform(-40, -20), rng.uniform(4, 9), col)
-        if kind == "ash":
-            if not anywhere:
-                y = cy - 10
-            return P(kind, x, y, rng.uniform(4, 12), rng.uniform(10, 20), rng.uniform(8, 14), (120, 110, 110))
-        if kind == "snow":
-            if not anywhere:
-                y = cy - 10
-                x = cx + rng.uniform(-200, SCREEN_W)
-            sz = rng.choice((1, 1, 2, 2, 3))
-            return P(kind, x, y, rng.uniform(10, 30), 18 + sz * 14, 20, (255, 255, 255), sz)
-        if kind == "wisp":
-            col = rng.choice([(190, 120, 255), (140, 200, 255), (220, 150, 255)])
-            return P(kind, x, y, rng.uniform(-5, 5), rng.uniform(-14, -6), rng.uniform(5, 10), col)
-        if kind == "sparkle":
-            return P(kind, x, y, life=rng.uniform(1.0, 2.2), col=rng.choice([(255, 255, 255), (255, 240, 180),
-                                                                            (190, 220, 255)]))
-        if kind == "wind":
-            if not anywhere:
-                x = cx - 120
-            return P(kind, x, y, rng.uniform(260, 360), 0, 3.5, (255, 255, 255))
-        if kind == "gull":
-            if not anywhere:
-                x = cx - 40
-            return P(kind, x, cy + rng.uniform(20, SCREEN_H * 0.6), rng.uniform(50, 80), rng.uniform(-6, 6),
-                     30, (250, 250, 250))
-        if kind == "spray":
-            return P(kind, x, y, 0, -8, rng.uniform(0.6, 1.2), (240, 250, 255))
-        return None
-
-    def burst(self, kind, x, y, n=6):
-        for _ in range(n):
-            if kind == "grass":
-                a = random.uniform(-math.pi * 0.9, -math.pi * 0.1)
-                sp = random.uniform(30, 70)
-                self.parts.append(P("bit", x + random.uniform(-8, 8), y, math.cos(a) * sp, math.sin(a) * sp,
-                                    random.uniform(0.35, 0.6), random.choice([(90, 170, 70), (130, 200, 90)]), 2))
-            elif kind == "dust":
-                self.parts.append(P("puff", x + random.uniform(-6, 6), y, random.uniform(-12, 12),
-                                    random.uniform(-14, -4), random.uniform(0.3, 0.5), (230, 220, 200), 3))
-            elif kind == "snowpuff":
-                self.parts.append(P("puff", x + random.uniform(-6, 6), y, random.uniform(-12, 12),
-                                    random.uniform(-14, -4), random.uniform(0.3, 0.5), (255, 255, 255), 3))
-            elif kind == "splash":
-                a = random.uniform(-math.pi, 0)
-                self.parts.append(P("bit", x, y, math.cos(a) * 40, math.sin(a) * 50, 0.5, (220, 240, 255), 2))
-            elif kind == "heart":
-                self.parts.append(P("heart", x + random.uniform(-10, 10), y, random.uniform(-6, 6), -40, 1.0,
-                                    (250, 90, 120), 3))
-                break
-
-    def smoke(self, x, y):
-        self.parts.append(P("smoke", x + random.uniform(-2, 2), y, random.uniform(4, 10) * self.wind,
-                            random.uniform(-26, -18), random.uniform(2.2, 3.2), (226, 226, 230), 4))
-
-    # -- update --------------------------------------------------------
-    def update(self, dt, cam):
-        self.t += dt
-        self.wind = 1.0 + 0.5 * math.sin(self.t * 0.3)
-        cx, cy = cam
-        counts = {}
-        alive = []
-        for p in self.parts:
-            p.age += dt
-            if p.age >= p.life:
+    def update(self, dt):
+        keep = []
+        for q in self.p:
+            if q[11] > 0:
+                q[11] -= dt
+                keep.append(q)
                 continue
-            k = p.kind
-            if k == "butterfly":
-                p.vx += math.sin(self.t * 1.3 + p.seed) * 30 * dt + random.uniform(-40, 40) * dt
-                p.vy += math.cos(self.t * 1.1 + p.seed * 2) * 30 * dt + random.uniform(-40, 40) * dt
-                p.vx = max(-40, min(40, p.vx))
-                p.vy = max(-30, min(30, p.vy))
-            elif k in ("petal", "leaf", "ash"):
-                p.x += math.sin(p.age * 2 + p.seed) * 14 * dt
-            elif k == "firefly":
-                p.vx = math.sin(self.t * 0.7 + p.seed) * 14
-                p.vy = math.cos(self.t * 0.9 + p.seed * 1.7) * 10
-            elif k == "wisp":
-                p.x += math.sin(p.age * 1.5 + p.seed) * 10 * dt
-            elif k in ("bit",):
-                p.vy += 160 * dt
-            elif k == "smoke":
-                p.vx *= 1 - 0.3 * dt
-            p.x += p.vx * dt * (self.wind if k in ("petal", "snow", "ash", "smoke") else 1)
-            p.y += p.vy * dt
-            margin = 140
-            if k not in ("smoke", "bit", "puff", "heart") and not (
-                    cx - margin < p.x < cx + SCREEN_W + margin and cy - margin < p.y < cy + SCREEN_H + margin):
+            q[5] -= dt
+            if q[5] <= 0:
                 continue
-            alive.append(p)
-            counts[k] = counts.get(k, 0) + 1
-        self.parts = alive
-        for kind, n in AMBIENT.get(self.theme, []):
-            if self.battle and kind not in BATTLE_KINDS:
+            if q[12]:
+                k = max(0.0, 1 - q[12] * dt)
+                q[3] *= k
+                q[4] *= k
+            if q[16]:
+                a = q[16] * dt
+                q[3], q[4] = q[3] * math.cos(a) - q[4] * math.sin(a), q[3] * math.sin(a) + q[4] * math.cos(a)
+            q[4] += q[9] * dt
+            q[1] += q[3] * dt
+            q[2] += q[4] * dt
+            q[7] += q[8] * dt
+            q[13] += q[10] * dt
+            keep.append(q)
+        self.p = keep
+
+    def draw(self, surf, ox=0, oy=0):
+        for q in self.p:
+            if q[11] > 0 or q[7] < 2:
                 continue
-            have = counts.get(kind, 0)
-            if have < n:
-                first = not hasattr(self, "_primed")
-                for _ in range(n - have if first else min(n - have, 1 if random.random() < dt * n * 0.5 else 0)):
-                    p = self._spawn(kind, cam, anywhere=first or kind in ("butterfly", "firefly", "dust", "wisp",
-                                                                          "sparkle", "spray"))
-                    if p:
-                        if first and kind not in ("butterfly", "gull"):
-                            p.age = random.uniform(0, p.life * 0.8)
-                        self.parts.append(p)
-        self._primed = True
-        for c in self.clouds:
-            c[0] += c[3] * dt
-            c[1] += c[3] * 0.25 * dt
-            if c[0] > self.map_w + 500:
-                c[0] = -500
-                c[1] = random.uniform(-200, self.map_h)
-
-    # -- drawing -------------------------------------------------------
-    def draw_world(self, surf, cam):
-        """Particles that live on the ground plane (drawn above sprites)."""
-        cx, cy = cam
-        t = self.t
-        for p in self.parts:
-            x, y = int(p.x - cx), int(p.y - cy)
-            k = p.kind
-            fade = min(1.0, p.age * 3, (p.life - p.age) * 2)
-            if k == "butterfly":
-                flap = abs(math.sin(t * 14 + p.seed))
-                w = 1 + int(flap * 3)
-                pygame.draw.rect(surf, (40, 30, 40), (x, y - 1, 2, 4))
-                pygame.draw.rect(surf, p.col, (x - w, y - 2, w, 3))
-                pygame.draw.rect(surf, p.col, (x + 2, y - 2, w, 3))
-            elif k in ("petal", "leaf"):
-                ph = math.sin(p.age * 5 + p.seed)
-                w = 2 + int(abs(ph) * 2)
-                pygame.draw.rect(surf, p.col, (x, y, w, 2))
-            elif k == "firefly":
-                a = 0.5 + 0.5 * math.sin(t * 3 + p.seed * 3)
-                if a > 0.15:
-                    g = glow(12, tuple(int(c * a * fade) for c in (90, 140, 40)))
-                    surf.blit(g, (x - 12, y - 12), special_flags=pygame.BLEND_RGB_ADD)
-                    pygame.draw.rect(surf, (230, 255, 160), (x, y, 2, 2))
-            elif k == "dust":
-                a = fade * (0.5 + 0.5 * math.sin(t * 2 + p.seed))
-                c = tuple(int(v * a) for v in (90, 84, 80))
-                surf.fill(c, (x, y, 2, 2), special_flags=pygame.BLEND_RGB_ADD)
-            elif k == "ember":
-                a = fade * (0.6 + 0.4 * math.sin(t * 9 + p.seed))
-                g = glow(8, tuple(int(c * a) for c in (120, 50, 10)))
-                surf.blit(g, (x - 8, y - 8), special_flags=pygame.BLEND_RGB_ADD)
-                pygame.draw.rect(surf, p.col, (x, y, 2, 2))
-            elif k == "ash":
-                pygame.draw.rect(surf, p.col, (x, y, 2, 2))
-            elif k == "snow":
-                pygame.draw.rect(surf, p.col, (x, y, p.size, p.size))
-            elif k == "wisp":
-                a = fade * (0.6 + 0.4 * math.sin(t * 2 + p.seed))
-                g = glow(14, tuple(int(c * a * 0.45) for c in p.col))
-                surf.blit(g, (x - 14, y - 14), special_flags=pygame.BLEND_RGB_ADD)
-                pygame.draw.rect(surf, p.col, (x, y, 2, 2))
-            elif k == "sparkle":
-                a = math.sin(p.age / p.life * math.pi)
-                r = int(1 + a * 4)
-                c = tuple(int(v * a) for v in p.col)
-                pygame.draw.line(surf, c, (x - r, y), (x + r, y))
-                pygame.draw.line(surf, c, (x, y - r), (x, y + r))
-            elif k == "wind":
-                a = math.sin(p.age / p.life * math.pi)
-                c = tuple(int(v * a * 0.5) for v in (255, 255, 255))
-                surf.fill(c, (x, y, 60, 2), special_flags=pygame.BLEND_RGB_ADD)
-            elif k == "gull":
-                flap = math.sin(t * 8 + p.seed)
-                wy = int(flap * 4)
-                pygame.draw.line(surf, (60, 60, 70), (x - 8, y + wy), (x, y), 2)
-                pygame.draw.line(surf, (60, 60, 70), (x + 8, y + wy), (x, y), 2)
-                sh = pygame.Surface((14, 5), pygame.SRCALPHA)
-                pygame.draw.ellipse(sh, (0, 0, 0, 40), sh.get_rect())
-                surf.blit(sh, (x - 7, y + 90))
-            elif k == "spray":
-                pass
-            elif k == "smoke":
-                life = p.age / p.life
-                r = int(p.size + life * 9)
-                a = int(150 * (1 - life) * min(1, p.age * 4))
-                s = pygame.Surface((r * 2 + 2, r * 2 + 2), pygame.SRCALPHA)
-                pygame.draw.circle(s, p.col + (a,), (r + 1, r + 1), r)
-                pygame.draw.circle(s, (255, 255, 255, a // 2), (r, r - r // 3), max(1, r // 2))
-                surf.blit(s, (x - r, y - r))
-            elif k == "bit":
-                pygame.draw.rect(surf, p.col, (x, y, p.size, p.size))
-            elif k == "puff":
-                life = p.age / p.life
-                r = int(2 + life * 5)
-                a = int(160 * (1 - life))
-                s = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
-                pygame.draw.circle(s, p.col + (a,), (r, r), r)
-                surf.blit(s, (x - r, y - r))
-            elif k == "heart":
-                a = 1 - p.age / p.life
-                s = pygame.Surface((9, 8), pygame.SRCALPHA)
-                pygame.draw.circle(s, (250, 90, 120, int(255 * a)), (2, 2), 2)
-                pygame.draw.circle(s, (250, 90, 120, int(255 * a)), (6, 2), 2)
-                pygame.draw.polygon(s, (250, 90, 120, int(255 * a)), [(0, 3), (8, 3), (4, 7)])
-                surf.blit(pygame.transform.scale(s, (18, 16)), (x - 9, y - 8))
-
-    def draw_clouds(self, surf, cam):
-        cx, cy = cam
-        for x, y, seed, _ in self.clouds:
-            img = cloud_shadow(seed)
-            sx, sy = int(x - cx), int(y - cy)
-            if -img.get_width() < sx < SCREEN_W and -img.get_height() < sy < SCREEN_H:
-                surf.blit(img, (sx, sy))
+            k = q[5] / q[6]
+            if q[15]:
+                add_glow(surf, q[1] + ox, q[2] + oy, q[7] * 1.1, [int(c * min(1, k * 1.6)) for c in q[15]])
+            if q[0]:
+                s = sprite(q[0], q[7], q[13], 255 * min(1.0, k * 2.4) if q[14] else 255)
+                surf.blit(s, (int(q[1] + ox) - s.get_width() // 2, int(q[2] + oy) - s.get_height() // 2))
 
 
-def draw_light(surf, theme, focus, t):
-    """Theme lighting: dark caves with a light around the player, warm volcano glow."""
-    if theme in ("cave", "ruins"):
-        v = vignette(theme)
-        fx, fy = focus
-        flick = int(math.sin(t * 7) * 2)
-        surf.blit(v, (fx - v.get_width() // 2 + flick, fy - v.get_height() // 2))
-    elif theme == "volcano":
-        a = int(18 + 8 * math.sin(t * 1.7))
-        surf.fill((a + 10, a // 3, 0), special_flags=pygame.BLEND_RGB_ADD)
-    elif theme == "snow":
-        surf.fill((8, 10, 18), special_flags=pygame.BLEND_RGB_ADD)
+def text_pop(surf, s, x, y, k, color, size="l"):
+    """A word or number that jumps up and fades; k runs from 0 to 1."""
+    from .ui import text
+    up = 34 * (1 - (1 - min(1, k * 2.4)) ** 2)
+    if k < 0.86 or int(k * 60) % 2:
+        text(surf, s, (int(x), int(y - up)), size, color, "center", shadow=(30, 22, 50))
 
 
-# ---------------------------------------------------------------------------
-# Weather and time of day (screen space, works for the overworld and battles)
-class WeatherFX:
-    """Screen-space weather: rain streaks, snow, sand, ash, fog banks and lightning."""
+# ---------------------------------------------------------------- backgrounds of battles
+PATH = os.path.join(os.path.dirname(__file__), "assets", "scenes.bin")
+_scenes = {}
 
-    def __init__(self, kind, w=SCREEN_W, h=SCREEN_H):
+
+def backdrop(name):
+    """The painted scene as a plain surface (1000 x 640)."""
+    if not _scenes:
+        import json
+        with open(PATH, "rb") as f:
+            assert f.read(4) == b"WLS1"
+            n = struct.unpack("<I", f.read(4))[0]
+            _scenes.update(json.loads(f.read(n)))
+            _scenes["at"] = 8 + n
+    at = _scenes["s"].get(name) or _scenes["s"]["meadow1"]
+    with open(PATH, "rb") as f:
+        f.seek(_scenes["at"] + at[0])
+        raw = zlib.decompress(f.read(at[1]))
+    w, h = _scenes["w"], _scenes["h"]
+    s = pygame.image.frombuffer(memoryview(raw)[768:], (w, h), "P")
+    s.set_palette([tuple(raw[i * 3:i * 3 + 3]) for i in range(256)])
+    return s.convert()
+
+
+def has_backdrop(name):
+    if not _scenes:
+        backdrop("meadow1")
+    return name in _scenes["s"]
+
+
+# ---------------------------------------------------------------- weather
+class Weather:
+    """Rain, snow, sand and so on in front of the picture."""
+
+    def __init__(self, kind="clear", w=SCREEN_W, h=SCREEN_H):
         self.w, self.h = w, h
-        self.kind = None
-        self.parts = []
         self.t = 0.0
         self.flash = 0.0
-        self.next_bolt = 4.0
+        self.next = 4.0
+        self.kind = None
+        self.k = 1.0
         self.set(kind)
 
     def set(self, kind):
         if kind == self.kind:
             return
         self.kind = kind
-        self.parts = []
-        n = {"rain": 140, "storm": 190, "snow": 110, "sand": 120, "ash": 70}.get(kind, 0)
-        for _ in range(n):
-            self.parts.append(self._new(anywhere=True))
+        n = {"rain": 90, "storm": 120, "snow": 80, "sand": 60, "ash": 54, "petals": 26, "leaves": 26}.get(kind, 0)
+        if settings.opt["particles"] != "full":
+            n //= 3
+        r = random.random
+        self.p = [[r() * self.w, r() * self.h, 0.6 + r() * 0.8, r() * 6.28] for _ in range(n)]
 
-    def _new(self, anywhere=False):
-        k = self.kind
-        x = random.uniform(-40, self.w + 40)
-        y = random.uniform(-20, self.h) if anywhere else random.uniform(-60, -10)
-        if k in ("rain", "storm"):
-            sp = random.uniform(620, 820) * (1.15 if k == "storm" else 1.0)
-            return [x, y, -sp * (0.28 if k == "storm" else 0.16), sp, random.uniform(10, 18)]
-        if k == "snow":
-            sz = random.choice((1, 2, 2, 3))
-            return [x, y, random.uniform(-18, 10), 26 + sz * 16, sz, random.uniform(0, 6.28)]
-        if k == "sand":
-            if not anywhere:
-                x, y = random.uniform(-80, -10), random.uniform(0, self.h)
-            return [x, y, random.uniform(380, 560), random.uniform(-20, 40), random.uniform(6, 16)]
-        if k == "ash":
-            return [x, y, random.uniform(6, 20), random.uniform(18, 34), random.choice((2, 2, 3)), random.uniform(0, 6.28)]
-        return [x, y, 0, 0, 1]
-
-    def update(self, dt):
+    def update(self, dt, dx=0.0, dy=0.0):
+        """dx, dy: how far the camera moved, so that drops stay in the world."""
         self.t += dt
-        k = self.kind
-        if not self.parts and k not in ("storm", "fog"):
+        k, w, h = self.kind, self.w, self.h
+        if k in ("rain", "storm"):
+            vx, vy = (-150, 760) if k == "rain" else (-330, 900)
+        elif k == "snow":
+            vx, vy = -26, 66
+        elif k == "sand":
+            vx, vy = -620, 40
+        elif k == "ash":
+            vx, vy = 24, 44
+        elif k in ("petals", "leaves"):
+            vx, vy = -46, 58
+        else:
             return
-        for p in self.parts:
-            p[0] += p[2] * dt
-            p[1] += p[3] * dt
-            if k in ("snow", "ash"):
-                p[0] += math.sin(self.t * 1.6 + p[5]) * 12 * dt
-        lim_y = self.h + 20
-        for i, p in enumerate(self.parts):
-            if p[1] > lim_y or p[0] < -120 or p[0] > self.w + 120:
-                self.parts[i] = self._new()
+        for p in self.p:
+            s = p[2]
+            p[0] = (p[0] + (vx * s + (math.sin(self.t * 1.6 + p[3]) * 30 if k not in ("rain", "storm", "sand") else 0)) * dt - dx) % w
+            p[1] = (p[1] + vy * s * dt - dy) % h
         if k == "storm":
-            self.flash = max(0.0, self.flash - dt * 2.5)
-            self.next_bolt -= dt
-            if self.next_bolt <= 0:
+            self.flash = max(0.0, self.flash - dt * 3)
+            self.next -= dt
+            if self.next <= 0:
+                self.next = random.uniform(3.5, 9)
                 self.flash = 1.0
-                self.next_bolt = random.uniform(5, 11)
+                return "thunder"
 
-    def draw(self, surf, darkness=0.0):
+    def draw(self, surf):
         k = self.kind
         if k in ("rain", "storm"):
-            tint = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
-            tint.fill((40, 50, 80, 50 if k == "rain" else 80))
-            surf.blit(tint, (0, 0))
-            col = (170, 190, 230) if darkness < 0.3 else (120, 140, 190)
-            for x, y, vx, vy, ln in self.parts:
-                f = ln / max(1.0, vy)
-                pygame.draw.line(surf, col, (int(x), int(y)), (int(x - vx * f), int(y - ln)), 1)
-            if k == "storm" and self.flash > 0:
-                fl = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
-                fl.fill((230, 235, 255, int(150 * self.flash ** 2)))
-                surf.blit(fl, (0, 0))
-        elif k == "snow":
-            for x, y, vx, vy, sz, ph in self.parts:
-                if sz == 1:
-                    surf.set_at((int(x), int(y)), (255, 255, 255)) if 0 <= x < self.w and 0 <= y < self.h else None
-                else:
-                    pygame.draw.circle(surf, (250, 252, 255), (int(x), int(y)), sz - 1 if sz > 2 else 1)
-            tint = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
-            tint.fill((220, 230, 255, 26))
-            surf.blit(tint, (0, 0))
+            col = (176, 204, 240) if k == "rain" else (150, 170, 220)
+            lx, ly = (3, -15) if k == "rain" else (6, -17)
+            line = pygame.draw.line
+            for x, y, s, _ in self.p:
+                line(surf, col, (x, y), (x + lx * s, y + ly * s))
+        elif k in ("snow", "ash"):
+            col = (255, 255, 255) if k == "snow" else (84, 74, 82)
+            for x, y, s, _ in self.p:
+                r = 2 if s < 0.9 else 3
+                surf.fill(col, (x, y, r, r))
         elif k == "sand":
-            tint = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
-            tint.fill((214, 170, 100, 60))
-            surf.blit(tint, (0, 0))
-            for x, y, vx, vy, ln in self.parts:
-                pygame.draw.line(surf, (236, 206, 150), (int(x), int(y)), (int(x - ln), int(y)), 1)
-        elif k == "ash":
-            tint = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
-            tint.fill((90, 70, 60, 40))
-            surf.blit(tint, (0, 0))
-            for x, y, vx, vy, sz, ph in self.parts:
-                pygame.draw.rect(surf, (90, 84, 84), (int(x), int(y), sz, sz))
+            for x, y, s, _ in self.p:
+                pygame.draw.line(surf, (238, 206, 148), (x, y), (x + 26 * s, y - 2))
+        elif k in ("petals", "leaves"):
+            cols = ((255, 190, 214), (255, 220, 234)) if k == "petals" else ((226, 120, 50), (240, 176, 70))
+            for i, (x, y, s, a) in enumerate(self.p):
+                w = 3 + int(2 * abs(math.sin(self.t * 3 + a)))
+                surf.fill(cols[i % 2], (x, y, w, 3))
         elif k == "fog":
-            surf.blit(fog_layer(self.w, self.h, self.t), (0, 0))
+            f = _keep(("fog", self.w, self.h), lambda: _fog(self.w, self.h))
+            o = int(self.t * 14) % f.get_width()
+            surf.blit(f, (-o, 0))
+            surf.blit(f, (f.get_width() - o, 0))
         elif k == "sunny":
-            a = int(22 + 8 * math.sin(self.t * 0.8))
-            surf.fill((a, a - 6, 0), special_flags=pygame.BLEND_RGB_ADD)
+            s = _keep(("sun", self.w), lambda: _sun(self.w))
+            surf.blit(s, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        if self.flash > 0 and settings.opt["flashes"]:
+            v = int(120 * self.flash) // 12 * 12
+            surf.fill((v, v, v), special_flags=pygame.BLEND_RGB_ADD)
 
 
-_fog_cache = {}
+def _fog(w, h):
+    rng = random.Random(3)
+    small = pygame.Surface((w // 16, h // 16), pygame.SRCALPHA)
+    small.fill((226, 232, 240, 84))
+    for _ in range(26):
+        x, y, r = rng.randrange(w // 16), rng.randrange(h // 16), rng.randrange(4, 12)
+        for q in (-w // 16, 0, w // 16):
+            pygame.draw.ellipse(small, (232, 238, 246, rng.choice((66, 104, 124))), (x + q - r, y - r // 2, r * 2, r))
+    return pygame.transform.smoothscale(small, (w, h))
 
 
-def fog_layer(w, h, t):
-    """Drifting fog banks: a few soft white ellipses over a pale wash."""
-    key = (w, h, int(t * 4) % 2000)
-    if key in _fog_cache:
-        return _fog_cache[key]
-    if len(_fog_cache) > 8:
-        _fog_cache.clear()
-    s = pygame.Surface((w, h), pygame.SRCALPHA)
-    s.fill((226, 230, 238, 70))
-    for i in range(7):
-        x = (i * 190 + t * (14 + i * 3)) % (w + 400) - 200
-        y = (i * 97) % h
-        pygame.draw.ellipse(s, (236, 240, 246, 46), (int(x), int(y), 420, 140))
-    _fog_cache[key] = s
+def _sun(w):
+    s = pygame.Surface((w // 8, 40))
+    for i in range(6):
+        x = w // 8 * (0.35 + i * 0.13)
+        pygame.draw.polygon(s, (38, 33, 16) if i % 2 else (24, 20, 10), [(x, 0), (x + 5 + i, 0), (x - 26 + i * 2, 40), (x - 40, 40)])
+    return pygame.transform.smoothscale(s, (w, 420))
+
+
+def tint(surf, color):
+    """Multiplies the picture with a light colour, for evenings and nights."""
+    if tuple(color) != (255, 255, 255):
+        surf.fill(color, special_flags=pygame.BLEND_RGB_MULT)
+
+
+def shadow(surf, x, y, rx, ry, a=80):
+    s = _keep(("shadow", int(rx), int(ry), a), lambda: _shadow(int(rx), int(ry), a))
+    surf.blit(s, (int(x) - s.get_width() // 2, int(y) - s.get_height() // 2))
+
+
+def _shadow(rx, ry, a):
+    s = pygame.Surface((rx * 2, ry * 2), pygame.SRCALPHA)
+    pygame.draw.ellipse(s, (18, 14, 44, a), s.get_rect())
     return s
-
-
-def daylight(surf, darkness, tint_col, glow_k=0.0):
-    """Darken the scene for dusk/night. darkness 0..1, tint is the colour of the night."""
-    if darkness <= 0.01 and glow_k <= 0.01:
-        return
-    if darkness > 0.01:
-        shade_s = pygame.Surface(surf.get_size())
-        k = 1.0 - darkness
-        shade_s.fill((int(255 * k + tint_col[0] * darkness), int(255 * k + tint_col[1] * darkness),
-                      int(255 * k + tint_col[2] * darkness)))
-        surf.blit(shade_s, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
-    if glow_k > 0.01:
-        g = int(40 * glow_k)
-        surf.fill((g, g // 3, g // 4), special_flags=pygame.BLEND_RGB_ADD)
