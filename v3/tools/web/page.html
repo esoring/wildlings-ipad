@@ -23,6 +23,8 @@
                      image-rendering: pixelated; animation: wl-run .72s steps(8) infinite; transition: left .5s linear; }
         #wl-say { margin-top: 16px; padding: 7px 10px; border-radius: 6px; background: rgba(24, 28, 50, .84); color: #f0f1fc; font-size: 24px; text-align: center; }
         #wl-say.wl-go { background: #ba8c3a; box-shadow: 0 0 0 3px #fff0be, 0 0 0 6px #12162a; }
+        #wl-home { margin-top: 12px; padding: 6px 10px; border-radius: 6px; background: rgba(24, 28, 50, .84); color: #c6cce6; font-size: 19px; text-align: center; }
+        #wl-home b { font-weight: normal; color: #ffe08a; }
         @keyframes wl-run { to { background-position: -512px 0; } }
         @media (prefers-reduced-motion: reduce) { #wl-runner { animation: none; } }
 
@@ -48,6 +50,12 @@
         #wl-show { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 21; padding: 8px 18px;
                    font: 22px Jersey, -apple-system, sans-serif; opacity: 0; pointer-events: none; transition: opacity .3s; }
         #wl-show.wl-on { opacity: 1; pointer-events: auto; }
+        #wl-file { max-width: min(80vw, 480px); padding: 20px 24px; border: 3px solid #d0ceee; border-radius: 8px; box-shadow: 0 0 0 3px #12162a;
+                   background: #2a3150; color: #f0f1fc; font: 24px Jersey, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+        #wl-file::backdrop { background: rgba(12, 15, 30, .6); }
+        #wl-file p { margin: 0 0 20px; }
+        #wl-file button { display: inline-block; margin: 0 14px 8px 3px; padding: 6px 20px; font: inherit; }
+        #wl-file-go { background: #ba8c3a !important; border-color: #fff0be !important; }
     </style>
 
     <div id="wl-load">
@@ -56,6 +64,8 @@
             <div id="wl-runner"></div>
             <div id="wl-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div>
             <div id="wl-say" role="status">Loading ...</div>
+            <div id="wl-home" hidden>Tip: <b>Share &gt; Add to Home Screen</b> turns the game into an app that keeps your saved games.
+                Safari may delete those of pages you have not opened for a week.</div>
         </div>
     </div>
 
@@ -85,6 +95,11 @@
         <div id="wl-tip" class="wl-cap" style="display:none">Turn the screen sideways for a bigger picture.</div>
     </div>
     <div id="wl-show" class="wl-pill">Show the buttons</div>
+    <dialog id="wl-file">
+        <p></p>
+        <button id="wl-file-go" class="wl-pill"></button><button id="wl-file-back" class="wl-pill">Back</button>
+        <input id="wl-file-pick" type="file" accept=".json,application/json" hidden>
+    </dialog>
     <div id="wl-safe" style="position:fixed;visibility:hidden;pointer-events:none;
          padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"></div>
 
@@ -94,7 +109,10 @@
         var canvas = $("canvas");
         function running() { return canvas.width === 960; }     // the game sizes the canvas when it starts
 
+        var ios = /iP(ad|hone|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
         // ---- loading screen ----
+        $("wl-home").hidden = !ios || navigator.standalone;
         var SIZES = {{SIZES}}, PACK = "wildlings.apk", MB = 1048576, total = 0, before = -1, since = Date.now();
         for (var f in SIZES) total += SIZES[f];
         function loaded() {
@@ -231,6 +249,44 @@
             Array.prototype.forEach.call(buttons, function (el) { el.classList.remove("wl-down"); });
         }
         window.addEventListener("blur", releaseAll);
+
+        // ---- saved games as files (called by wildlings/store.py). Real buttons: browsers open files and the share sheet only from a click ----
+        var box = $("wl-file"), pick = $("wl-file-pick");
+        function ask(text, label, fn) {
+            releaseAll();
+            box.firstElementChild.textContent = text;
+            $("wl-file-go").textContent = label;
+            $("wl-file-go").onclick = fn;
+            box.showModal();
+        }
+        window.wlKeep = function (name, text) {
+            var file = new File([text], name, { type: "application/json" });
+            ask("Keep this adventure as a file, as a spare copy or for another device. In the game, an empty place can fetch it back.", "Save the file", function () {
+                box.close();
+                if (ios && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).catch(function () {}); return; }
+                var a = document.createElement("a");
+                a.href = URL.createObjectURL(file);
+                a.download = name;
+                a.click();
+                setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+            });
+        };
+        window.wlFile = "";          // what the player picked; the game takes it from here
+        window.wlFetch = function () {
+            ask("Fetch an adventure from a file you have kept. Its name begins with \"wildlings\".", "Choose the file", function () { pick.click(); });
+        };
+        pick.onchange = function () {
+            box.close();
+            pick.files[0].text().then(function (t) { window.wlFile = t; });
+            pick.value = "";
+        };
+        $("wl-file-back").onclick = function () { box.close(); };
+        box.addEventListener("keydown", function (e) {      // only presses: the game must hear every key being let go
+            e.stopPropagation();
+            if (e.repeat) return;
+            if (e.key === "Backspace") box.close();         // iPad keyboards have no Esc
+            else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); (document.activeElement.id === "wl-file-back" ? $("wl-file-back") : $("wl-file-go")).click(); }
+        });
 
         // ---- sound: silent while the page is hidden, and woken again by the next touch or key (iPadOS puts it to sleep) ----
         function sound(on) {

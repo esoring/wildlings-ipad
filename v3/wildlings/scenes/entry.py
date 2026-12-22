@@ -63,7 +63,7 @@ class TextEntry(Scene):
             self.finish()
             return True
         if e.key == pygame.K_BACKSPACE:
-            self.value = self.value[:-1]
+            self.act("b")               # with nothing left to delete it goes back: iPad keyboards have no Esc
             return True
         if e.key == pygame.K_ESCAPE:
             self.close(None)

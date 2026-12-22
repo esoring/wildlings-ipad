@@ -161,6 +161,7 @@ class BattleScene(Scene):
         self.closing = False
         self.toast_ok = False
         self.co = self.main()
+        self.picking = None             # the choice of a team member; the course of the battle waits for it
 
     # ------------------------------------------------------------------ time
     @property
@@ -208,11 +209,15 @@ class BattleScene(Scene):
         if self.banner:
             self.banner[3] += dt * sp
         self.shown += dt * max(1, sp) * 1.6 * settings.TEXT_SPEEDS[settings.opt["text_speed"]] if self.lines else 0
-        if self.co:
+        co = self.picking or self.co
+        if co:
             try:
-                next(self.co)
+                next(co)
             except StopIteration:
-                self.co = None
+                if co is self.picking:
+                    self.picking = None
+                else:
+                    self.co = None
 
     # ------------------------------------------------------------------ the course of the battle
     def main(self):
@@ -445,15 +450,10 @@ class BattleScene(Scene):
             self.game.push(BagScreen(self.game, mode="battle", battle=self), self._bag_done)
         elif what == "team":
             self.sfx("ok")
-            self.co = self._chain(self.co, self.switch())
+            self.picking = self.switch()
         elif what == "run":
             self.sfx("ok")
             self.answer = {"do": "run"}
-
-    @staticmethod
-    def _chain(co, first):
-        yield from first
-        yield from co
 
     def _bag_done(self, r):
         """r: None, or {"item": name} / {"item": name, "on": index}."""

@@ -66,6 +66,7 @@ class Game:
 
     # ---------------------------------------------------------------- loop
     def events(self, events):
+        acted = False            # taps belong to the last picture: after a key or a tap, what was there may be gone
         for e in events:
             if e.type == pygame.QUIT:
                 self.running = False
@@ -83,6 +84,7 @@ class Game:
                 if a == "menu" and not top.wants_menu:
                     a = "b"
                 if e.type == pygame.KEYDOWN:
+                    acted = True
                     top.act(a)
                 else:
                     top.release(a)
@@ -92,9 +94,10 @@ class Game:
                 continue
             for kind, arg in touch.gesture(e) or ():
                 top = self.top
-                if kind == "tap":
+                if kind == "tap" and not acted:
                     if e.type == pygame.FINGERUP:
                         settings.touch_mode = True
+                    acted = True
                     top.tap(arg)
                 elif kind == "drag":
                     if hasattr(top, "drag_px"):

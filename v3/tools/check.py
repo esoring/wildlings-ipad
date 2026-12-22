@@ -1,8 +1,9 @@
-"""Quick check of the written data: every step of every quest, people, trainers and the names used in scenes.
+"""Quick check of the written data: every step of every quest, people, trainers and the names used in scenes, and of reading saved games.
 
 Run:  python tools/check.py        (prints what is wrong; exit code 1 if anything is)
 """
 import ast
+import json
 import os
 import sys
 
@@ -17,6 +18,7 @@ pygame.init()
 pygame.display.set_mode((960, 640))
 
 from wildlings import land, living, people_gfx, places, story  # noqa: E402
+from wildlings.creature import Creature  # noqa: E402
 from wildlings.data.cast import look_of  # noqa: E402
 from wildlings.data.folk import FOLK, TRAINERS  # noqa: E402
 from wildlings.data.items import ITEMS  # noqa: E402
@@ -126,6 +128,20 @@ def folk():
             wrong("trainer", k, "is in town:", z)
 
 
+def saves():
+    """A saved game comes back whole; a file that is something else is refused."""
+    st = State("Zoë")
+    st.party = [Creature("Emberkit", 9)]
+    st.set("map")
+    text = json.dumps(st.to_dict())
+    back = State.read(text, 2)
+    if not back or back.slot != 2 or {**back.to_dict(), "saved": 0} != {**json.loads(text), "saved": 0}:
+        wrong("a saved game changes when it is read")
+    for other in ("", "hello", "[]", "3", "{}", text[:-9], text.replace("Emberkit", "Nobody"), text.replace('"version": 3', '"version": 2'), '{"version": 3, "party": 7}'):
+        if State.read(other, 1):
+            wrong("this is taken for a saved game:", other[:60])
+
+
 if __name__ == "__main__":
     story.load_all()
     land.world()
@@ -133,5 +149,6 @@ if __name__ == "__main__":
     quests()
     scenes()
     folk()
+    saves()
     print("\n".join(bad) or "everything is fine: %d quests, %d people" % (len(story.QUESTS), len(FOLK)))
     sys.exit(bool(bad))

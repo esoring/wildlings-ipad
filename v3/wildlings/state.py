@@ -213,16 +213,27 @@ class State:
         return ok
 
     @classmethod
+    def read(cls, raw, slot):
+        """A saved game from its text, which may come from any file; None if it is not one."""
+        try:
+            d = json.loads(raw)
+            if d["version"] != 3:
+                raise ValueError("another version")
+            s = cls.from_dict(d)
+            s.slot = slot
+            s.meta()
+            return s
+        except (AttributeError, LookupError, TypeError, ValueError) as e:
+            print("cannot read this adventure:", repr(e))
+            return None
+
+    @classmethod
     def load(cls, slot):
         for key in ("slot%d" % slot, "slot%d_old" % slot):
             raw = store.load(key)
-            if raw:
-                try:
-                    s = cls.from_dict(json.loads(raw))
-                    s.slot = slot
-                    return s
-                except (ValueError, KeyError, TypeError) as e:
-                    print("cannot read", key, e)
+            s = cls.read(raw, slot) if raw else None
+            if s:
+                return s
         return None
 
 

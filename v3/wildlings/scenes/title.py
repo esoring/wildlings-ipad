@@ -68,6 +68,7 @@ class Title(Scene):
         self.mode = "slots" if quick else "press"
         self.heist = 9.0
         self.gone = False                    # has the thief taken the letter?
+        self.fetch = 0                       # the empty place that waits for a file
         self.tip = random.choice(TIPS)
         if quick:
             self.look_up()
@@ -146,11 +147,36 @@ class Title(Scene):
                     self.copy(i)
                 elif k == 2:
                     self.erase(i)
+                elif k == 3:
+                    store.keep("wildlings-%s-day%d.json" % ("".join(c for c in m["name"] if c.isalnum()), m["day"]), store.load("slot%d" % (i + 1)))
             free = any(s is None for s in self.slots)
-            self.game.push(ui.Menu(self.game, [("Continue", "save", True), ("Copy", "swap", free), ("Erase", "undo", True)], title=m["name"]), done)
+            items = [("Continue", "save", True), ("Copy", "swap", free), ("Erase", "undo", True)] + [("Keep as a file", "bag", True)] * store.WEB
+            self.game.push(ui.Menu(self.game, items, title=m["name"]), done)
         else:
             self.sfx("ok")
-            NewGame(self.game, i + 1).begin()
+
+            def fresh(k):
+                if k == 0:
+                    NewGame(self.game, i + 1).begin()
+                elif k == 1:
+                    self.fetch = i + 1
+                    store.ask_file()
+            if store.WEB:
+                self.game.push(ui.Menu(self.game, [("New adventure", "star", True), ("Fetch from a file", "bag", True)]), fresh)
+            else:
+                fresh(0)
+
+    def arrived(self, raw):
+        """The file the player picked for an empty place."""
+        st = state.State.read(raw, self.fetch)
+        if st:
+            st.save()
+            self.look_up()
+            self.i = self.fetch - 1
+            self.sfx("item")
+        else:
+            self.game.push(ui.Dialogue(self.game, "This file is not a saved adventure of Wildlings 3.0."))
+        self.fetch = 0
 
     def copy(self, i):
         j = next(k for k, s in enumerate(self.slots) if s is None)
@@ -186,6 +212,9 @@ class Title(Scene):
     # ---------------------------------------------------------------- the parade
     def update(self, dt):
         super().update(dt)
+        raw = store.fetched() if self.fetch else ""
+        if raw:
+            self.arrived(raw)
         self.scene_t += dt
         if self.scene_t > HOLD:
             self.scene_t = 0.0
@@ -316,7 +345,7 @@ class Title(Scene):
                 text(surf, str(lv), (x + 22, y + 44), "s", DIM, "center")
             icons.draw(surf, "dex", (r.x + 12, r.bottom - 28), 20)
             text(surf, "%d befriended" % m["caught"], (r.x + 36, r.bottom - 27), "s", DIM)
-            text(surf, "%d stories" % m["done"], (r.right - 14, r.bottom - 27), "s", DIM, "right")
+            text(surf, "%d %s" % (m["done"], "story" if m["done"] == 1 else "stories"), (r.right - 14, r.bottom - 27), "s", DIM, "right")
         ui.button(surf, self, pygame.Rect(24, 578, 176, 42), "Options", lambda: self.choose(3), on=self.i == 3, icon="gear")
         ui.button(surf, self, pygame.Rect(208, 578, 176, 42), "About", lambda: self.choose(4), on=self.i == 4, icon="heart")
         ui.panel(surf, (396, 578, 540, 42), "glass", False)

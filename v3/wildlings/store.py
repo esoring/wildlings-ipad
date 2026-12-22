@@ -65,6 +65,27 @@ def delete(key):
         pass
 
 
+def keep(name, text):
+    """Browser only: the page offers the text as a file (tools/web/page.html)."""
+    import platform
+    platform.window.wlKeep(name, text)
+
+
+def ask_file():
+    """Browser only: the page lets the player pick a file; fetched() gets it."""
+    import platform
+    platform.window.wlFetch()
+
+
+def fetched():
+    """The text of the picked file, once; "" while there is none."""
+    import platform
+    t = str(platform.window.wlFile or "")
+    if t:
+        platform.window.wlFile = ""
+    return t
+
+
 def available():
     """Can anything be stored here at all?"""
     ok = save("probe", "1")

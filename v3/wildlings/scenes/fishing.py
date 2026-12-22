@@ -57,6 +57,7 @@ class Fishing(Scene):
         self.spot = ((p.x + dx * far) * TILE + 16, (p.y + dy * far) * TILE + 18)
         p.do("fish")
         self.down = False                  # the button is held
+        self.dip = 0.0                     # the float bobs for a moment
         self.phase, self.pt = "cast", 0.0
         self.note = ""
         self.line = None
@@ -149,7 +150,7 @@ class Fishing(Scene):
             self.leave(None)
         elif self.phase == "landed" and self.pt > 2.4:
             self.leave(self.lot)
-        self.dip = max(0.0, getattr(self, "dip", 0.0) - dt)
+        self.dip = max(0.0, self.dip - dt)
 
     def landed(self):
         self.sfx("item_big")
