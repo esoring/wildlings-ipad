@@ -4,7 +4,7 @@ import random
 
 from .. import audio, clock, deep, encounters, fx, land, living, people_gfx, places, settings, touch, ui
 from ..actors import RUN, SNEAK, WALK, Critter, Friend, Partner, Person, Player, Prop, Wild
-from ..data.cast import CAST
+from ..data.cast import CAST, look_of, name_of
 from ..data.region import PLACES, ZONES
 from ..settings import DIRS, OPPOSITE, SCREEN_H, SCREEN_W, TILE
 from ..story import Teller
@@ -191,6 +191,8 @@ class Overworld(Draw, Act, ui.Scene):
             kind = w if w not in ("clear", "none") else "clear"
             if kind == "clear" and a.outdoor:
                 kind = {0: "petals", 2: "leaves"}.get(self.season_here(), "clear") if self.zone not in ("sea", "tacet", "crescendo", "canticle") else "clear"
+                if a.climate(p.x, p.y) == "snow" and st.phase == "night":
+                    kind = "aurora"
             self.sky.set(kind)
 
     def time_jump(self):
@@ -240,16 +242,17 @@ class Overworld(Draw, Act, ui.Scene):
     def refresh_people(self, new=False):
         """Puts everybody where they belong now: daily life first, then the people of running quests."""
         name = self.area.name
+        self.player.look = self.state.memory.get("costume", "player")
         want = {}
         for f in self.living.folk_on(name):
             want[f["id"]] = f
         hide = set()
         for q, s in reversed(self.teller.active()):
             hide.update(s.hide)
-            for who, (m, x, y), d, opts in s.spots():
+            for who, (m, x, y), d, opts in s.spots(self.state):
                 if m == name:
                     base = who.split("#")[0]
-                    nm, look = CAST.get(base, (base, base))
+                    nm, look = name_of(base), look_of(base)
                     want[who] = dict(id=who, name=self.game.fmt(nm), look=next((o[5:] for o in opts if o.startswith("look=")), look), x=x, y=y, dir=d, wander=2 if "wander" in opts else 0,
                                      still="wander" not in opts, species=next((o[4:] for o in opts if o.startswith("mon=")), None), story=True, sleep="sleep" in opts, grey="grey" in opts,
                                      run="run" in opts)
@@ -287,7 +290,7 @@ class Overworld(Draw, Act, ui.Scene):
         # objects of running quests
         self.props = {k: v for k, v in self.props.items() if not getattr(v, "quest", False)}
         for q, s in self.teller.active():
-            for id_, key, (m, x, y), solid in s.things():
+            for id_, key, (m, x, y), solid in s.things(self.state):
                 if m == name:
                     pr = Prop(key, x, y, solid, id_)
                     pr.quest = True
@@ -483,6 +486,8 @@ class Overworld(Draw, Act, ui.Scene):
             self.cam_goal = None
             self.dark_goal = 0.0
             self.quiet_t = max(self.quiet_t, 1.2)
+            if self.stand_in:
+                self.refresh_people()
             if self.ready and not self.queue:
                 self.teller.on_step()
 
@@ -525,6 +530,8 @@ class Overworld(Draw, Act, ui.Scene):
                 self.walk_tap()
                 return
             self.stood += dt
+            if int(self.stood) != int(self.stood - dt):
+                self.teller.on_still(int(self.stood))
             return
         if p.pose:
             p.pose = None

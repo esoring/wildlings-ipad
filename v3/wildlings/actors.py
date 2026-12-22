@@ -41,6 +41,7 @@ class Actor:
         self.alpha = 255
         self.hidden = False
         self.hop = 0.0
+        self.fade = 0                        # new in a scene: becomes visible at this speed
         self.ghost = False                   # walks through others (scripts)
         self.swim = False
         self.tag = None                      # free text over the head
@@ -101,6 +102,10 @@ class Actor:
                 self.pose = None
         if self.hop > 0:
             self.hop = max(0.0, self.hop - dt)
+        if self.fade:
+            self.alpha = min(255, self.alpha + self.fade * dt)
+            if self.alpha == 255:
+                self.fade = 0
         if self.k < 1.0:
             self.k = min(1.0, self.k + dt / self.time)
             self.steps = (self.steps + dt / self.time * 0.5) % 1.0

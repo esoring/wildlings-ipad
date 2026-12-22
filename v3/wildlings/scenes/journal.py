@@ -2,7 +2,7 @@
 import pygame
 
 from .. import achievements, clock, icons, living, people_gfx, ui
-from ..data.cast import CAST
+from ..data.cast import CAST, name_of
 from ..places import zone_name
 from ..story import CLUES, ORDER, QUESTS, holds
 from ..ui import DIM, EDGE, GOLD, INK, OFF, PAPER_INK, Scene, text
@@ -159,8 +159,7 @@ class Journal(Scene):
                 w = self.ow.living.where(q.giver)
                 from .. import places
                 z = places.area("world").zone(*places.outside(*w)) if w else ""
-                from ..data.helpers import FOLK
-                nm = FOLK[q.giver]["name"] if q.giver in FOLK else CAST.get(q.giver, ("Somebody",))[0]
+                nm = name_of(q.giver) if q.giver else "Somebody"
                 y = ui.paragraph(surf, "They say that *%s* in %s could use some help." % (nm, zone_name(z) if z else "the land"), (r.x, y, r.w), "s", ink, (170, 60, 60))
             if q.reward:
                 text(surf, "Reward: " + q.reward, (r.x, r.bottom - 20), "s", (150, 100, 30), max_w=r.w)

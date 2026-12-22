@@ -224,6 +224,10 @@ class Weather:
         elif k == "sunny":
             s = _keep(("sun", self.w), lambda: _sun(self.w))
             surf.blit(s, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        elif k == "aurora":
+            for i in (0, 1):
+                s = _keep(("aurora", self.w, i), lambda: _aurora(self.w, i))
+                surf.blit(s, (int(math.sin(self.t * (0.11 + 0.07 * i) + i * 2) * 90) - 100, int(math.sin(self.t * 0.23 + i) * 14) - 14), special_flags=pygame.BLEND_RGB_ADD)
         if self.flash > 0 and settings.opt["flashes"]:
             v = int(120 * self.flash) // 12 * 12
             surf.fill((v, v, v), special_flags=pygame.BLEND_RGB_ADD)
@@ -238,6 +242,21 @@ def _fog(w, h):
         for q in (-w // 16, 0, w // 16):
             pygame.draw.ellipse(small, (232, 238, 246, rng.choice((66, 104, 124))), (x + q - r, y - r // 2, r * 2, r))
     return pygame.transform.smoothscale(small, (w, h))
+
+
+def _aurora(w, i):
+    """A curtain of northern lights: green below, violet above."""
+    s = pygame.Surface(((w + 200) // 4, 90))
+    for x in range(s.get_width()):
+        a = x / 26 + i * 2.2
+        foot = 52 + 16 * math.sin(a) + 9 * math.sin(a * 2.3 + 1)
+        k = (0.55 + 0.45 * math.sin(a * 1.7 + i * 3)) * (0.78 + 0.22 * math.sin(x * 1.9))
+        for y in range(90):
+            d = foot - y
+            f = k * (max(0.0, 1 - d / 58) if d > 0 else max(0.0, 1 + d / 5))
+            v = min(1.0, max(0.0, d / 46))
+            s.set_at((x, y), (int((22 + 58 * v) * f), int((92 - 62 * v) * f), int((62 + 24 * v) * f)))
+    return pygame.transform.smoothscale(s, (w + 200, 360))
 
 
 def _sun(w):

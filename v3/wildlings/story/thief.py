@@ -4,7 +4,7 @@ import random
 from .. import clock, encounters
 from ..creature import Creature
 from . import Quest
-from .common import ally, apart, appears, crowd, glides, round_over, rubato, together, warden
+from .common import ally, apart, appears, crowd, glides, homestead, round_over, rubato, together, warden
 
 # ================================================================ A1
 A1 = Quest("A1", "The Calling Card", "A", "prologue_done", reward="The Glider: fly to every town you know. Open the map and choose one.",
@@ -145,7 +145,8 @@ def a1_pier(s):
         | A second glider is leaning against the railing, neatly folded. There is a note on it.
         paper| My spare wing. I would hate it if you were always late. Please do not sit on it. - R.
     """)
-    yield from s.give("Glider")
+    if not s.st.count("Glider"):
+        yield from s.give("Glider")
     s.spawn("maren", "4,12", "up")
     yield from s.approach("maren", "player", run=True)
     yield from s.talk("""
@@ -319,6 +320,9 @@ def a2_crow(s):
         rye:happy| You too, by the way. I have noticed you, {player}. In a good way.
     """)
     s.clue("left")
+    s.spawn("barley", "27,19", "right")
+    yield from s.approach("barley", "player", run=True)
+    yield from homestead(s)
     yield from together(s, """
         pip:happy| Oh, here you are! I was drawing haystacks! From very close up!
         | Pip has straw in her hair, in her collar and in one ear.
@@ -1220,7 +1224,7 @@ def a8_vault(s):
     s.spawn("ottilie", "20,10", "right")
     s.spawn("alda", "28,10", "left")
     for w in ("ottilie", "alda"):
-        s.actor(w).alpha = 150
+        s.actor(w).alpha, s.actor(w).fade = 150, 0
     yield from s.talk("""
         ottilie| Is it on? Alda, is it on? ... Good. My name is Ottilie Quill. I draw maps. This is for whoever comes here one day.
         ottilie| Last night the young conductor had the *Grand Metronome* built into the concert hall. She told everybody that it would only help to keep time. But I had drawn the cellar. I knew what was in the cellar.

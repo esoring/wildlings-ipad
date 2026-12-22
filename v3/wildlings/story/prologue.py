@@ -9,6 +9,7 @@ P = Quest("P", "The Night Ferry", "P", blurb="Grandma Alda's music box has to go
 def letter(s):
     s.ow.dark = s.ow.dark_goal = 1.0
     s.ow.player.dir = "left"
+    s.st.add_item("Music Box")
     yield from s.wait(0.4)
     yield from s.note("My dear {player},", "if you are reading this, you are old enough for an adventure, and I am too old to forbid it.",
                       "The music box lay next to my bed for twenty years. It does not belong here. Please take it to Lirien, where the sea sounds the way it should. *Bring it home.*",
@@ -228,7 +229,7 @@ def professor(s):
         linden| May I see the music box?
         @sfx musicbox
         @wait 1.2
-        | Eight notes. The professor becomes very quiet. Then she turns the box over and presses on a small wooden flower.
+        | Four notes, and then a pause, as if somebody else were to go on. The professor becomes very quiet. Then she turns the box over and presses on a small wooden flower.
         linden:surprised| A false bottom. Oh, Alda. You sly old fox.
     """)
     from ..scenes.moments import ChimeWon

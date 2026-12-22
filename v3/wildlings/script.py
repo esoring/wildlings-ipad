@@ -1,5 +1,5 @@
 """What scenes of the story can do. Scripts are generators; everything that takes time is used with "yield from"."""
-from . import clock, encounters, places, ui
+from . import audio, clock, encounters, places, ui
 from .actors import RUN, Critter, Person, Prop
 from .creature import Creature
 from .data.cast import look_of, name_of
@@ -228,9 +228,20 @@ class Stage:
     def spawn(self, who, at, d="down", look=None, name=None, keep=False):
         """Somebody appears for this scene (keep: stays until the map is left)."""
         m, x, y = self.spot(at)
+        ow = self.ow
         p = Person(x, y, d, look or look_of(who) or "man", self.game.fmt(name or name_of(who)), who, still=True)
         p.busy = True
-        self.ow.extras[who] = p
+        f = ow.friend if who == self.st.companion else None
+        if f:                                 # the friend who follows the player takes part from where they are
+            ow.stand_in = True
+            ow.new_friend()
+            path = ow.find_path(f, (x, y))
+            if path:
+                p.put(f.x, f.y, f.dir)
+                p.go(path, lambda: setattr(p, "dir", d))
+        else:
+            p.alpha, p.fade = 0, 700
+        ow.extras[who] = p
         if not keep:
             self.pushed.append(who)
         return p
@@ -245,6 +256,31 @@ class Stage:
             self.pushed.append(id_)
         return c
 
+    def awake(self, *ids):
+        """Grey Wildlings get their colours back (no ids: all of them on this map)."""
+        for k, a in list(self.ow.people.items()) + list(self.ow.extras.items()):
+            if isinstance(a, Critter) and a.grey and (not ids or k in ids):
+                a.grey = a.asleep = False
+                a.hop, a.happy = 0.34, 2.0
+                self.ow.puff(*a.pixel(), 5)
+                audio.cry(a.species)
+                yield from self.wait(0.18)
+
+    def costume(self, look=None):
+        """The player wears something else for a while."""
+        if look:
+            self.st.memory["costume"] = look
+        else:
+            self.st.memory.pop("costume", None)
+        self.ow.player.look = look or "player"
+
+    def scurry(self, who, to):
+        """Somebody dashes off while the scene goes on."""
+        a, (_, x, y) = self.actor(who), self.spot(to)
+        path = self.ow.find_path(a, (x, y)) if a else None
+        if path:
+            a.go(path, None, True)
+
     def remove(self, who):
         self.ow.extras.pop(who, None)
         self.ow.people.pop(who, None)
@@ -255,6 +291,7 @@ class Stage:
         """Fades away."""
         a = self.actor(who)
         if a:
+            a.fade = 0
             while a.alpha > 0:
                 a.alpha = max(0, a.alpha - 420 * self.ow.dt)
                 yield

@@ -16,7 +16,8 @@ PLACE = {"up": (0, -1), "right": (1, 0), "down": (0, 1), "left": (-1, 0)}
 class Echo(Scene):
     """Listen and repeat, one note more each time -> on_close(number of notes, or None if stopped at once).
 
-    song: a fixed melody (for the stories); goal: enough notes to finish."""
+    song: a fixed melody (for the stories), None in it is a rest: then the right thing is to do nothing;
+    goal: enough notes to finish."""
     opaque = False
 
     def __init__(self, game, title="Echo", tone="piano", song=None, goal=None, tries=1, start=3):
@@ -26,12 +27,15 @@ class Echo(Scene):
         self.song = self.fixed[:start] if self.fixed else [random.choice(ORDER) for _ in range(start)]
         self.pos, self.mode, self.wait = 0, "ready", 0.8
         self.lit, self.lit_t = None, 0.0
+        self.rest = 0.0                      # how far a rest has gone, 0..1
         self.best = 0
         self.msg = "Listen..."
         self.pops = []
 
     def note(self, d):
         self.lit, self.lit_t = d, 0.3
+        if d is None:
+            return
         self.sfx("note_%s" % d)
         self.pops.append([d, 0.0])
 
@@ -54,11 +58,14 @@ class Echo(Scene):
             self.game.sfx("no")
             if self.tries > 0:
                 self.mode, self.wait, self.pos = "ready", 1.1, 0
-                self.msg = "Not quite. Listen once more..."
+                self.msg = "Not quite. Listen once more..." if self.song[self.pos] else "That was the rest. Let it be."
             else:
                 self.finish(False)
             return
-        self.pos += 1
+        self.right()
+
+    def right(self):
+        self.pos, self.rest = self.pos + 1, 0.0
         if self.pos == len(self.song):
             self.best = len(self.song)
             if self.goal and self.best >= self.goal or self.fixed and self.best >= len(self.fixed):
@@ -81,15 +88,19 @@ class Echo(Scene):
         for p in self.pops:
             p[1] += dt
         self.pops = [p for p in self.pops if p[1] < 0.6]
-        if self.mode in ("ready", "show"):
+        if self.mode == "play" and self.song[self.pos] is None:
+            self.rest += dt / 1.1
+            if self.rest >= 1:
+                self.right()
+        elif self.mode in ("ready", "show"):
             self.wait -= dt
             if self.wait <= 0:
                 if self.mode == "ready":
                     self.mode, self.pos = "show", 0
                 if self.pos < len(self.song):
                     self.note(self.song[self.pos])
+                    self.wait = max(0.3, 0.56 - len(self.song) * 0.018) if self.song[self.pos] else 0.9
                     self.pos += 1
-                    self.wait = max(0.3, 0.56 - len(self.song) * 0.018)
                 else:
                     self.mode, self.pos = "play", 0
                     self.msg = "Your turn!"
@@ -113,7 +124,11 @@ class Echo(Scene):
             pts = {"up": [(0, -20), (22, 16), (-22, 16)], "down": [(0, 20), (22, -16), (-22, -16)], "left": [(-20, 0), (16, -22), (16, 22)], "right": [(20, 0), (-16, -22), (-16, 22)]}[d]
             pygame.draw.polygon(surf, (255, 255, 255) if on else tuple(min(255, v + 80) for v in col), [(q.centerx + a, q.centery + b) for a, b in pts])
             self.zone(q.inflate(8, 8), lambda d=d: self.press(d))
-        icons.draw(surf, "note", (cx - 24, cy - 24), 48, grey=self.mode != "play")
+        k = self.rest if self.mode == "play" else 1 - self.wait / 0.9 if self.mode == "show" and self.pos and self.song[self.pos - 1] is None else 0
+        if k > 0:                            # a rest: a ring that closes by itself
+            pygame.draw.circle(surf, (70, 78, 120), (cx, cy), 40, 6)
+            pygame.draw.arc(surf, GOLD, (cx - 40, cy - 40, 80, 80), math.pi / 2 - math.tau * k, math.pi / 2, 6)
+        icons.draw(surf, "moon" if k > 0 else "note", (cx - 24, cy - 24), 48, grey=self.mode != "play" and k <= 0)
         for d, t in self.pops:
             px, py = PLACE[d]
             k = int(t * 90)
@@ -122,7 +137,8 @@ class Echo(Scene):
         w = min(26, 420 // max(1, n))
         for i in range(n):
             done = i < self.pos if self.mode in ("play", "show") else self.mode == "end" and i < self.best
-            surf.fill(GOLD if done else (70, 78, 120), (r.centerx - n * w // 2 + i * w + 2, r.bottom - 42, w - 6, 8))
+            h = 8 if self.song[i] else 2
+            surf.fill(GOLD if done else (70, 78, 120), (r.centerx - n * w // 2 + i * w + 2, r.bottom - 34 - h, w - 6, h))
         ui.hints(surf, self, [("b", "Stop")] if self.mode != "end" else [("a", "Done")], r.right, r.bottom - 24, "right")
 
 

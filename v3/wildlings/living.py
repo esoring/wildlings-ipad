@@ -109,7 +109,7 @@ class Living:
 
     def where(self, id_):
         for q, s in self.ow.teller.active() if hasattr(self.ow, "teller") else ():
-            for who, at, d, o in s.spots():
+            for who, at, d, o in s.spots(self.st):
                 if who == id_:
                     return at
         f = FOLK.get(id_)
@@ -376,12 +376,12 @@ class Living:
         if f.get("trainer"):
             self.talk_trainer(a, f["trainer"])
             return
-        k = f.get("folk")
-        if not k:
+        k = f.get("folk") or FOLK.get(a.id)
+        if not k or not (f.get("folk") or k["lines"]):
             self.talk_traveller(a)
             return
         from . import roles
-        role = getattr(roles, "role_" + str(k.get("role")), None) if k.get("role") else None
+        role = getattr(roles, "role_" + str(k.get("role")), None) if k.get("role") and f.get("folk") else None      # not while they play a part in a scene
         if role:
             from .script import Stage
             s = Stage(self.ow, self.ow.area.name)
@@ -552,7 +552,7 @@ class Living:
         self._stars(dt)
         self._walkers(dt)
         e = self.st.events
-        if e.get("kind") == "festival" and self.st.phase in ("night", "dusk") and ow.zone == e.get("town") and random.random() < dt * 0.8:
+        if (e.get("kind") == "festival" and self.st.phase in ("night", "dusk") and ow.zone == e.get("town") or self.st.has("party")) and ow.area.outdoor and random.random() < dt * 0.8:
             self.firework()
 
     def firework(self):
@@ -946,7 +946,7 @@ def trainer_spots():
     out = {}
 
     def good(x, y):
-        return m.inside(x, y) and places.ZONE_KEYS[m.zone[y * m.w + x]] in ZONES and reach[y * m.w + x] and not m.is_solid(x, y) and m.mat_at(x, y) not in (land.ROAD, land.WATER) and m.top_at(x, y) in (land.NONE, land.FLOWER, land.GRASS) and (x, y) not in used
+        return m.inside(x, y) and places.ZONE_KEYS[m.zone[y * m.w + x]] not in places.PLACES and reach[y * m.w + x] and not m.is_solid(x, y) and m.mat_at(x, y) not in (land.ROAD, land.WATER) and m.top_at(x, y) in (land.NONE, land.FLOWER, land.GRASS) and (x, y) not in used
     for id_, t in folk.TRAINERS.items():
         px, py = P(*t[2])
         px, py = int(px), int(py)

@@ -124,6 +124,68 @@ def round_over(s, won, town):
         yield from s.chime(old)
 
 
+def recruit(s, who, line):
+    """Somebody new would like to travel along."""
+    st, ow = s.st, s.ow
+    st.set("friend_" + who)
+    name = CAST[who][0]
+    if st.companion and st.companion != who:
+        other = CAST[st.companion][0]
+        i = yield from s.ask(who, line, ["%s, come with me!" % name, "%s is with me. Let's meet there." % other], 1)
+        if i:
+            return
+    st.companion = who
+    ow.refresh_people()
+    ow.new_friend()
+    yield from s.tell("*%s* travels with you now and fights by your side." % name)
+
+
+# ---------------------------------------------------------------- the music box
+BOX = ["up", "right", "left", "down", "right", "up", "down", "left"]     # the first four notes are Alda's music box
+
+
+def sing(s, n, title="Against the Mute", tries=3, start=2, song=None):
+    """Play the melody of the music box, n notes of it. False: the player would rather come back later."""
+    from ..scenes.echo import Echo
+    song = (song or BOX)[:n]
+    while True:
+        r = yield from s.scene(Echo(s.game, title, "box", song, len(song), tries, start))
+        if (r or 0) >= len(song):
+            return True
+        i = yield from s.tell("Not quite. But nobody has heard it.", choices=["Once more", "Later"], cancel=1)
+        if i:
+            return False
+
+
+def mute_off(s, at, n, title="Against the Mute"):
+    """A Mute falls silent. True if it did."""
+    if not (yield from sing(s, n, title)):
+        return False
+    m, x, y = s.spot(at)
+    s.flag("mute:%s:%d,%d" % (m, x, y))
+    s.sfx("break")
+    s.ow.flash = 0.7
+    s.ow.puff(x * 32 + 16, y * 32, 12)
+    s.st.bump("mutes")
+    yield from s.wait(0.5)
+    return True
+
+
+def homestead(s):
+    """The house at the edge of Meadowsong: thanks from the twins, in whichever story they need help first."""
+    if s.has("homestead"):
+        return
+    yield from s.talk("""
+        rye| There is something else. We have talked about it. I have talked, Barley has nodded.
+        barley:happy| I nodded a LOT!
+        rye| The house with the green roof at the edge of the village has been empty since Great-Aunt Clover moved to the sea. A house needs somebody who comes home to it.
+        barley:happy| It's yours! It leaks only when it rains!
+    """)
+    s.flag("homestead")
+    s.sfx("item_big")
+    yield from s.tell("*You have a home in Meadowsong!* It stands at the western edge of the village. You can furnish it, plant a garden and sleep there.")
+
+
 def crowd(s, spots):
     """People who only stand around: [("noble", "4,8", "right"), ...]"""
     for i, (look, at, d) in enumerate(spots):
@@ -134,4 +196,4 @@ def pick(*lines):
     return random.choice(lines)
 
 
-__all__ = ["ally", "apart", "appears", "crowd", "encounters", "glides", "pick", "round_over", "rubato", "together", "warden"]
+__all__ = ["BOX", "ally", "apart", "appears", "crowd", "encounters", "glides", "homestead", "mute_off", "pick", "recruit", "round_over", "rubato", "sing", "together", "warden"]

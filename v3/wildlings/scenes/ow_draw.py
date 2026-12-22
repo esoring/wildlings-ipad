@@ -417,7 +417,7 @@ class Draw:
                     pygame.draw.circle(surf, (255, 206, 80) if kind == "main" else (120, 190, 255), (x, y), 11)
                     text(surf, "!", (x + 1, y - 14), "l", (60, 40, 30) if kind == "main" else (24, 40, 80), "center")
         t = self.teller.tracked()
-        if t and t[1].at and t[1].on[0] in ("step", "use", "until", "auto", "enter"):
+        if t and t[1].at and t[1].on[0] in ("step", "still", "use", "until", "auto", "enter"):
             g = self.teller.target(*t)
             if g and g[0] == self.area.name:
                 x, y = g[1] * TILE + 16 - cx, g[2] * TILE + 10 - cy

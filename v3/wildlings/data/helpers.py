@@ -38,7 +38,7 @@ people("cadenza", """
 """)
 people("world", """
 = skip_strand | Ferryman Jory | sailor | day 35,69 / night 35,69 | role=skipper, port=strand, if=prologue_done
-= skip_chorus | Ferrywoman Ama | swimmer_f | day 131,169 / night 131,169 | role=skipper, port=chorus
+= skip_chorus | Ferrywoman Ama | swimmer_f | day 131,170 / night 131,170 | role=skipper, port=chorus
 = skip_palmsong | Ferryman Tobbo | sailor | day 53,190 / night 53,190 | role=skipper, port=palmsong
 """)
 people("wild", """
