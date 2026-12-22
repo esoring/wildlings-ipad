@@ -4,7 +4,7 @@ import random
 
 import pygame
 
-from . import land
+from . import icons, land
 
 PX = 5                         # pixels per tile
 CELL = 8 * PX
@@ -32,7 +32,7 @@ def small(key, k, season=0):
         s.set_colorkey(0)
         s = s.convert_alpha()
         size = max(1, round(s.get_width() * k)), max(1, round(s.get_height() * k))
-        out = _small[tag] = (pygame.transform.smoothscale(s, size), g[1] * k, g[2] * k)
+        out = _small[tag] = (icons.quick(pygame.transform.smoothscale(s, size)), g[1] * k, g[2] * k)
     return out
 
 
@@ -86,7 +86,7 @@ def puffs():
                 pygame.draw.circle(s, (206, 218, 242), (x - 1, y - 3), max(3, r - 4))
             for x, y, r in blobs[:4]:
                 pygame.draw.circle(s, (228, 236, 250), (x - 3, y - 6), max(2, r - 8))
-            _puffs.append(pygame.transform.scale(s, (92, 84)))
+            _puffs.append(icons.quick(pygame.transform.scale(s, (92, 84))))
     return _puffs
 
 
@@ -115,14 +115,14 @@ def view(seasons, bits):
     if gone:                                    # another game was loaded
         _view["pic"] = None
         return view(seasons, raw)
-    for n in new:
-        i, j = n % COLS, n // COLS
-        r = pygame.Rect((i - 1) * CELL, (j - 1) * CELL, 3 * CELL, 3 * CELL).clip(pic.get_rect())
+    if new:
+        a = [pygame.Rect((n % COLS - 1) * CELL, (n // COLS - 1) * CELL, 3 * CELL, 3 * CELL) for n in new]
+        r = a[0].unionall(a[1:]).clip(pic.get_rect())
         pic.set_clip(r)
         pic.blit(b, r, r)
-        for jj in range(j - 3, j + 4):
-            for ii in range(i - 3, i + 4):
-                if not bits[max(0, min(ROWS - 1, jj)) * COLS + max(0, min(COLS - 1, ii))] and -1 <= ii <= COLS and -1 <= jj <= ROWS:
+        for jj in range(max(-1, r.top // CELL - 2), min(ROWS, r.bottom // CELL + 1) + 1):
+            for ii in range(max(-1, r.left // CELL - 2), min(COLS, r.right // CELL + 1) + 1):
+                if not bits[max(0, min(ROWS - 1, jj)) * COLS + max(0, min(COLS - 1, ii))]:
                     _cloud(pic, ii, jj)
         pic.set_clip(None)
         q = pygame.Rect(r.x // 2, r.y // 2, r.w // 2, r.h // 2)
@@ -166,5 +166,5 @@ def face(look, size, ring=(255, 255, 255), back=(70, 92, 140)):
         s.blit(c, (3, 3))
         if len(_faces) > 40:
             _faces.clear()
-        _faces[key] = s
+        _faces[key] = icons.quick(s)
     return s

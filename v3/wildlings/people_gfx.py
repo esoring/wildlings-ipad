@@ -7,10 +7,13 @@ import zlib
 
 import pygame
 
+from .icons import quick
+
 PATH = os.path.join(os.path.dirname(__file__), "assets", "people.bin")
 VIEW = {"down": "front", "up": "back", "left": "side", "right": "side"}
 _index = {}
 _base = 0
+_file = None
 _blocks = {}
 _order = []
 _surf = {}
@@ -20,20 +23,19 @@ player = {"body": "kit_a", "skin": "light", "hair": "brown", "outfit": "red"}
 
 
 def _open():
-    global _base
+    global _base, _file
     if _index:
         return
-    with open(PATH, "rb") as f:
-        assert f.read(4) == b"WLP1"
-        n = struct.unpack("<I", f.read(4))[0]
-        _index.update(json.loads(zlib.decompress(f.read(n))))
-        _base = 8 + n
+    f = _file = open(PATH, "rb")         # stays open: in the browser every open() copies the whole file
+    assert f.read(4) == b"WLP1"
+    n = struct.unpack("<I", f.read(4))[0]
+    _index.update(json.loads(zlib.decompress(f.read(n))))
+    _base = 8 + n
 
 
 def _read(pos, n):
-    with open(PATH, "rb") as f:
-        f.seek(_base + pos)
-        return f.read(n)
+    _file.seek(_base + pos)
+    return _file.read(n)
 
 
 def exists(look):
@@ -117,7 +119,7 @@ def frame(look, blk, i, flip=False, tint=None, scale=1.0):
             s = pygame.transform.flip(s, True, False)
             s.set_colorkey(0)
         if scale != 1.0:
-            s = pygame.transform.smoothscale(s.convert_alpha(), (max(1, int(w * scale)), max(1, int(h * scale))))
+            s = quick(pygame.transform.smoothscale(s.convert_alpha(), (max(1, int(w * scale)), max(1, int(h * scale)))))
         if len(_surf) > 1500:
             for k in list(_surf)[:400]:
                 del _surf[k]
@@ -167,7 +169,7 @@ def portrait(look, mood="neutral", size=None, flip=False):
         key = (_resolve(look), "pf", mood, size, flip)
         k2 = (key[0][0], "f", key)
         if k2 not in _surf:
-            _surf[k2] = pygame.transform.smoothscale(s.convert_alpha(), (size, size))
+            _surf[k2] = quick(pygame.transform.smoothscale(s.convert_alpha(), (size, size)))
         return _surf[k2]
     return s
 

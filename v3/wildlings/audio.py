@@ -8,6 +8,7 @@ import zlib
 import pygame
 
 from . import settings
+from .store import WEB
 
 RATE = 24000                   # of the music; the effects have 22050
 DIR = os.path.join(os.path.dirname(__file__), "assets")
@@ -16,7 +17,7 @@ _head, _blob = {}, b""
 _sounds = {}
 _now = None                    # name of the music that plays or fades in
 _want = None                   # music to start once the old one has faded
-_fade = 0.0
+_fade, _length = 0.0, 1.0      # seconds the old piece still has, and had
 _last = {}
 _time = 0.0
 
@@ -59,7 +60,12 @@ def _load(name, pitch=1.0):
         raw = zlib.decompress(_blob[at[0]:at[0] + at[1]])
         rate = 22050 * key[1] // 16
         wav = struct.pack("<4sI4s4sIHHIIHHH4sI", b"RIFF", 38 + len(raw), b"WAVE", b"fmt ", 18, 7, 1, rate, rate, 1, 8, 0, b"data", len(raw)) + raw      # 7: mu-law
-        s = pygame.mixer.Sound(file=io.BytesIO(wav))
+        if WEB:                 # pygame in the browser reads sounds only from files
+            with open("/tmp/sound.wav", "wb") as f:
+                f.write(wav)
+            s = pygame.mixer.Sound("/tmp/sound.wav")
+        else:
+            s = pygame.mixer.Sound(io.BytesIO(wav))
         if len(_sounds) > 260:
             for k in list(_sounds)[:80]:
                 del _sounds[k]
@@ -102,25 +108,22 @@ def music_file(name):
 
 
 def play_music(name, fade=0.5):
-    """Changes the music; the old piece fades out first."""
-    global _want, _fade
+    """Changes the music; the old piece gets quieter first (never with fadeout(): load() would wait for its end, in a browser forever)."""
+    global _want, _fade, _length
     if name == _want or (_want is None and name == _now):
         return
+    if _want is None:
+        _fade = _length = fade if _on and _now and pygame.mixer.music.get_busy() else 0.0
     _want = name
-    if _on and _now and pygame.mixer.music.get_busy():
-        pygame.mixer.music.fadeout(int(fade * 1000))
-        _fade = fade + 0.03
-    else:
-        _fade = 0.0
 
 
 def stop_music():
     play_music("")
 
 
-def volume():
+def volume(k=1.0):
     if _on:
-        pygame.mixer.music.set_volume(0.75 * settings.opt["music"] / 10)
+        pygame.mixer.music.set_volume(0.75 * settings.opt["music"] / 10 * k)
 
 
 def update(dt):
@@ -128,8 +131,12 @@ def update(dt):
     _time += dt
     if _want is not None:
         _fade -= dt
-        if _fade <= 0:
+        if _fade > 0:
+            volume(_fade / _length)
+        else:
             _now, _want = _want, None
+            if _on:
+                pygame.mixer.music.stop()
             if _on and _now and settings.opt["music"] > 0:
                 p = music_file(_now)
                 if p:

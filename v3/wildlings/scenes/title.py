@@ -42,7 +42,7 @@ def _letters(word, px, top, low, rim=(34, 28, 62), glow=(255, 255, 255)):
                     s.blit(dark, (n * 2 + dx, n * 2 + dy))
         s.blit(light, (n * 2, n * 2 - max(1, n // 3)))
         s.blit(g, (n * 2, n * 2 + max(1, n // 3)))
-        out.append((s, w))
+        out.append((icons.quick(s), w))
     return out, f.get_height()
 
 

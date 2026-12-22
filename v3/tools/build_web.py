@@ -107,7 +107,7 @@ def main():
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     subprocess.run([sys.executable, "-m", "pygbag", "--build",
                     "--template", str(RUNTIME / "0.9/default.tmpl"),
-                    "--cdn", "cdn/", "--title", "Wildlings",
+                    "--cdn", "cdn/", "--title", "Wildlings", "--no_opt",
                     "--width", "960", "--height", "640", str(STAGE)], check=False)
     web = STAGE / "build" / "web"
     if not (web / "wildlings.apk").exists():

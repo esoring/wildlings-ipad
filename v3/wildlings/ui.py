@@ -184,7 +184,8 @@ def panel(surf, rect, style="window", shadow=True):
         if len(_panels) > 160:
             for k in list(_panels)[:80]:
                 del _panels[k]
-        _panels[key] = p
+        from .icons import quick
+        _panels[key] = quick(p)
     surf.blit(p, (x - 4, y - 4))
     return pygame.Rect(x, y, w, h)
 

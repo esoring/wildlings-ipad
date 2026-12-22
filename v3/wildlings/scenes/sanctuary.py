@@ -318,7 +318,7 @@ class Sanctuary(Scene):
         self.hot = []
         surf.blit(self.back, (-20, 0))
         if self.night:
-            surf.fill((104, 112, 170), special_flags=pygame.BLEND_RGB_MULT)
+            fx.tint(surf, (104, 112, 170))
         s = land.things.get("sign:0", 0, False, 0)[0]
         surf.blit(s, (70 - s.get_width() // 2, 440 - s.get_height()))
         self.label(surf, "Move in", 70)

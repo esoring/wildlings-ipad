@@ -21,8 +21,18 @@ ORDER = ("home", "ariamere", "meadowsong", "chorus", "embersong", "rondo", "cant
 def draw_chime(surf, x, y, town, size=1.0, t=0.0, grey=False):
     """A glass bell on a ring, in the colour of its town."""
     c = (120, 124, 144) if grey else CHIMES[town][1]
+    n = round(math.sin(t * 2.4) * 8)
+    m = int(44 * size) + 4               # room beside and above the middle of the ring
+
+    def make():
+        s = pygame.Surface((m * 2, m + int(80 * size)), pygame.SRCALPHA)
+        _chime(s, m, m // 2, c, size, n / 80)
+        return icons.quick(s)
+    surf.blit(fx._keep(("chime", c, round(size, 2), n), make), (int(x) - m, int(y) - m // 2))
+
+
+def _chime(surf, x, y, c, size, sw):
     w = int(30 * size)
-    sw = math.sin(t * 2.4) * 0.10
     pts = []
     for k in range(13):
         a = k / 12

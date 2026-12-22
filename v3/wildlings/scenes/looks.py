@@ -85,7 +85,7 @@ class LookEditor(Scene):
         if self.back is None:
             self.back = fx.backdrop("meadow0")
         surf.blit(self.back, (-20, 0))
-        surf.fill((206, 212, 232), special_flags=pygame.BLEND_RGB_MULT)
+        fx.tint(surf, (206, 212, 232))
         q = ui.window(surf, pygame.Rect(410, 40, 520, 560), self.title, "paint", self)
         # figures on the left: large, walking and the face
         fx.shadow(surf, 205, 520, 74, 18, 90)

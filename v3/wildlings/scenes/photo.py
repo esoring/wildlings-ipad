@@ -147,7 +147,7 @@ class PhotoMode(Scene):
         r = pygame.Rect(0, 0, w, h)
         r.center = (int(self.x), int(self.y))
         for q in ((0, 0, SCREEN_W, r.y), (0, r.bottom, SCREEN_W, SCREEN_H - r.bottom), (0, r.y, r.x, h), (r.right, r.y, SCREEN_W - r.right, h)):
-            surf.fill((92, 92, 110), q, special_flags=pygame.BLEND_RGB_MULT)
+            fx.tint(surf, (92, 92, 110), rect=q)
         sharp = min(1.0, self.still / 1.3)
         col = GOLD if sharp >= 1 else INK
         for x, y, a, b in ((r.x, r.y, 1, 1), (r.right, r.y, -1, 1), (r.x, r.bottom, 1, -1), (r.right, r.bottom, -1, -1)):
@@ -155,7 +155,7 @@ class PhotoMode(Scene):
             pygame.draw.lines(surf, col, False, [(x, y + b * 33), (x, y), (x + a * 33, y)], 3)
         pygame.draw.circle(surf, col, r.center, int(46 - 26 * sharp), 2)
         if self.flash > 0 and settings.opt["flashes"]:
-            surf.fill((int(200 * self.flash),) * 3, special_flags=pygame.BLEND_RGB_ADD)
+            fx.tint(surf, (int(200 * self.flash),) * 3, pygame.BLEND_RGB_ADD)
         if self.shot:
             self.zone((0, 0, SCREEN_W, SCREEN_H), lambda: self.act("a"))
             self.draw_print(surf)

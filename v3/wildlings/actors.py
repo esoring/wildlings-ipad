@@ -1,6 +1,7 @@
 """Everybody who walks around: the player, friends, townspeople and Wildlings."""
 import math
 import random
+from functools import cached_property
 
 import pygame
 
@@ -536,6 +537,11 @@ class Prop:
     def __init__(self, key, x, y, solid=True, id_="", text=None, dy=0):
         self.key, self.x, self.y, self.solid, self.id, self.text, self.dy = key, x, y, solid, id_, text, dy
         self.gone = False
+
+    @cached_property
+    def wide(self):
+        i = land.things.info(self.key)
+        return i[9].get("w", 1) if i else 1
 
     def float_chime(self, surf, cx, cy):
         """A Chime ("chime:<town>") floats above its tile, for example over a pedestal. "show:<icon>" is a trophy on a pedestal of its own."""

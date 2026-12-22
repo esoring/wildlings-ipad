@@ -35,7 +35,7 @@ class Bracket(Scene):
 
     def draw(self, surf):
         surf.blit(self.back, (-20, 0))
-        surf.fill((74, 74, 100), special_flags=pygame.BLEND_RGB_MULT)
+        fx.tint(surf, (74, 74, 100))
         ui.panel(surf, (240, 16, 480, 56), "gold")
         text(surf, "%s: %s" % (self.name, ("round one", "semi-final", "the final", "the winner")[self.rnd]), (480, 26), "h", INK, "center", shadow=EDGE)
         new = min(1.0, self.t / 0.7)

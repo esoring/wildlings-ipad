@@ -1169,7 +1169,7 @@ class BattleScene(Scene):
         surf.blit(self.pic, (-20 + ox, oy - 4))
         if self.dark > 0.02:
             v = int(255 * (1 - self.dark)) // 8 * 8
-            surf.fill((v, v, min(255, v + 16)), (0, 0, SCREEN_W, BOX.y + 90), special_flags=pygame.BLEND_RGB_MULT)
+            fx.tint(surf, (v, v, min(255, v + 16)), rect=(0, 0, SCREEN_W, BOX.y + 90))
         for p in sorted(self.people, key=lambda p: p["y"]):
             s, dx, dy = people_gfx.fighter(p["look"], p["anim"], p["t"])
             x, y = p["x"] + p["dx"] + ox, p["y"] + oy

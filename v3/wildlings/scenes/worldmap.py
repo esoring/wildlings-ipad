@@ -609,7 +609,7 @@ def outlined(key, s):
         for x, y in ((0, 2), (4, 2), (2, 0), (2, 4), (1, 1), (3, 1), (1, 3), (3, 3)):
             o.blit(d, (x, y))
         o.blit(s, (2, 2))
-        _out[k] = o
+        _out[k] = icons.quick(o)
     return o
 
 
@@ -655,7 +655,7 @@ def patch(surf, i, x, y):
                 pygame.draw.ellipse(s, a, (2, 5, 28, 15))
                 for m in ((7, 9, 8), (16, 13, 9), (12, 16, 5)):
                     s.fill(b, (m[0], m[1], m[2], 2))
-            _patch.append(s)
+            _patch.append(icons.quick(s))
     s = _patch[i]
     surf.blit(s, (x - s.get_width() // 2, y - s.get_height() // 2))
 

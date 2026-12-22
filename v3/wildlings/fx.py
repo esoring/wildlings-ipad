@@ -54,7 +54,7 @@ def sprite(name, size, turn=0, alpha=255):
         if alpha < 255:
             s = s.copy()
             s.fill((255, 255, 255, alpha), special_flags=pygame.BLEND_RGBA_MULT)
-        return s
+        return icons.quick(s)
     return _keep((name, size, turn, alpha), make)
 
 
@@ -123,15 +123,15 @@ def backdrop(name):
     """The painted scene as a plain surface (1000 x 640)."""
     if not _scenes:
         import json
-        with open(PATH, "rb") as f:
-            assert f.read(4) == b"WLS1"
-            n = struct.unpack("<I", f.read(4))[0]
-            _scenes.update(json.loads(f.read(n)))
-            _scenes["at"] = 8 + n
+        f = open(PATH, "rb")             # stays open: in the browser every open() copies the whole file
+        assert f.read(4) == b"WLS1"
+        n = struct.unpack("<I", f.read(4))[0]
+        _scenes.update(json.loads(f.read(n)))
+        _scenes.update(at=8 + n, file=f)
     at = _scenes["s"].get(name) or _scenes["s"]["meadow1"]
-    with open(PATH, "rb") as f:
-        f.seek(_scenes["at"] + at[0])
-        raw = zlib.decompress(f.read(at[1]))
+    f = _scenes["file"]
+    f.seek(_scenes["at"] + at[0])
+    raw = zlib.decompress(f.read(at[1]))
     w, h = _scenes["w"], _scenes["h"]
     s = pygame.image.frombuffer(memoryview(raw)[768:], (w, h), "P")
     s.set_palette([tuple(raw[i * 3:i * 3 + 3]) for i in range(256)])
@@ -230,7 +230,7 @@ class Weather:
                 surf.blit(s, (int(math.sin(self.t * (0.11 + 0.07 * i) + i * 2) * 90) - 100, int(math.sin(self.t * 0.23 + i) * 14) - 14), special_flags=pygame.BLEND_RGB_ADD)
         if self.flash > 0 and settings.opt["flashes"]:
             v = int(120 * self.flash) // 12 * 12
-            surf.fill((v, v, v), special_flags=pygame.BLEND_RGB_ADD)
+            tint(surf, (v, v, v), pygame.BLEND_RGB_ADD)
 
 
 def _fog(w, h):
@@ -241,7 +241,7 @@ def _fog(w, h):
         x, y, r = rng.randrange(w // 16), rng.randrange(h // 16), rng.randrange(4, 12)
         for q in (-w // 16, 0, w // 16):
             pygame.draw.ellipse(small, (232, 238, 246, rng.choice((66, 104, 124))), (x + q - r, y - r // 2, r * 2, r))
-    return pygame.transform.smoothscale(small, (w, h))
+    return icons.quick(pygame.transform.smoothscale(small, (w, h)))
 
 
 def _aurora(w, i):
@@ -267,10 +267,17 @@ def _sun(w):
     return pygame.transform.smoothscale(s, (w, 420))
 
 
-def tint(surf, color):
-    """Multiplies the picture with a light colour, for evenings and nights."""
-    if tuple(color) != (255, 255, 255):
-        surf.fill(color, special_flags=pygame.BLEND_RGB_MULT)
+def tint(surf, color, how=pygame.BLEND_RGB_MULT, rect=None):
+    """Multiplies the picture with a light colour, for evenings and nights, or adds it. In the browser a blit is three times faster than fill()."""
+    if tuple(color) == (255, 255, 255) and how == pygame.BLEND_RGB_MULT:
+        return
+    s = _keep("wash", lambda: pygame.Surface(surf.get_size()))
+    r = pygame.Rect(rect or surf.get_rect())
+    if s.get_width() < r.w or s.get_height() < r.h:
+        s = _cache["wash"] = pygame.Surface(r.size)
+    if s.get_at((0, 0))[:3] != tuple(color):
+        s.fill(color)
+    surf.blit(s, r, (0, 0, r.w, r.h), special_flags=how)
 
 
 def shadow(surf, x, y, rx, ry, a=80):
@@ -281,4 +288,4 @@ def shadow(surf, x, y, rx, ry, a=80):
 def _shadow(rx, ry, a):
     s = pygame.Surface((rx * 2, ry * 2), pygame.SRCALPHA)
     pygame.draw.ellipse(s, (18, 14, 44, a), s.get_rect())
-    return s
+    return icons.quick(s)

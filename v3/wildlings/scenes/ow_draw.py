@@ -199,7 +199,7 @@ class Draw:
         for r in self.rustles:
             self.draw_rustle(surf, r, cx, cy)
         for d in self.drops:
-            if not d.hidden:
+            if not d.hidden and cx - 40 < d.x * TILE < cx + SCREEN_W and cy - 40 < d.y * TILE < cy + SCREEN_H + 30:
                 d.draw(surf, cx, cy)
         self.living.draw_ground(surf, cx, cy)
         lights = []
@@ -214,10 +214,10 @@ class Draw:
             self.sky.draw(surf)
         if self.dark > 0.02:
             v = int(255 * (1 - self.dark))
-            surf.fill((v, v, min(255, v + 12)), special_flags=pygame.BLEND_RGB_MULT)
+            fx.tint(surf, (v, v, min(255, v + 12)))
         if self.flash > 0 and settings.opt["flashes"]:
             v = int(230 * self.flash)
-            surf.fill((v, v, v), special_flags=pygame.BLEND_RGB_ADD)
+            fx.tint(surf, (v, v, v), pygame.BLEND_RGB_ADD)
         for q in self.everybody():
             q.draw_over(surf, cx, cy, self)
         self.draw_marks(surf, cx, cy)

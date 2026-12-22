@@ -7,12 +7,15 @@ import zlib
 
 import pygame
 
+from .icons import quick
+
 PATH = os.path.join(os.path.dirname(__file__), "assets", "creatures.bin")
 FPS = {"idle": 9, "attack": 14, "special": 11, "hurt": 9, "sleep": 4, "happy": 12}
 BLINK = {5: 12, 6: 13, 7: 14}
 MINI = {"idle": (0, 4, 3), "walk": (4, 8, 11), "sleep": (12, 2, 1.2), "happy": (14, 4, 8)}      # first frame, count, frames per second
 _index = {}
 _base = 0
+_file = None
 _blocks = {}          # (species, block) -> list of index surfaces
 _order = []
 _surf = {}
@@ -20,20 +23,19 @@ KEEP = 26             # unpacked blocks kept in memory
 
 
 def _open():
-    global _base
+    global _base, _file
     if _index:
         return
-    with open(PATH, "rb") as f:
-        assert f.read(4) == b"WLC1"
-        n = struct.unpack("<I", f.read(4))[0]
-        _index.update(json.loads(zlib.decompress(f.read(n))))
-        _base = 8 + n
+    f = _file = open(PATH, "rb")         # stays open: in the browser every open() copies the whole file
+    assert f.read(4) == b"WLC1"
+    n = struct.unpack("<I", f.read(4))[0]
+    _index.update(json.loads(zlib.decompress(f.read(n))))
+    _base = 8 + n
 
 
 def _read(pos, n):
-    with open(PATH, "rb") as f:
-        f.seek(_base + pos)
-        return f.read(n)
+    _file.seek(_base + pos)
+    return _file.read(n)
 
 
 def meta(sp):
@@ -103,7 +105,7 @@ def frame(sp, name, i, rare=False, flip=False, look=None, scale=1.0):
             s = pygame.transform.flip(s, True, False)
             s.set_colorkey(0)
         if scale != 1.0:
-            s = pygame.transform.smoothscale(s.convert_alpha(), (max(1, int(w * scale)), max(1, int(h * scale))))
+            s = quick(pygame.transform.smoothscale(s.convert_alpha(), (max(1, int(w * scale)), max(1, int(h * scale)))))
         if len(_surf) > 900:
             for k in list(_surf)[:300]:
                 del _surf[k]
@@ -199,5 +201,5 @@ def icon(sp, size=64, rare=False, silhouette=None):
             nw, nh = max(1, int(r.w * f)), max(1, int(r.h * f))
             s = pygame.transform.scale(s, (nw, nh)) if f == 2.0 else pygame.transform.smoothscale(s, (nw, nh))
         out.blit(s, ((size - s.get_width()) // 2, size - s.get_height() if size > 60 else (size - s.get_height()) // 2))
-        _surf[key] = out
+        _surf[key] = quick(out)
     return _surf[key]

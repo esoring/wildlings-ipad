@@ -76,7 +76,7 @@ def rug(key):
             cx, cy = w // 2 + (i - 1) * 32, h // 2
             for r, c in ((14, b), (10, dark), (5, b)):
                 pygame.draw.polygon(s, c, [(cx - r, cy), (cx, cy - r), (cx + r, cy), (cx, cy + r)])
-        _rugs[key] = s
+        _rugs[key] = icons.quick(s)
     return _rugs[key]
 
 

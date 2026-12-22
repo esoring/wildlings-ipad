@@ -69,8 +69,7 @@ def umbrella(n):
         pygame.draw.line(s, (70, 50, 50), (28, 23), (28, 50), 3)
         pygame.draw.line(s, (40, 30, 50), (3, 23), (52, 23), 2)
         pygame.draw.line(s, (255, 255, 255), (12, 14), (18, 9), 2)
-        s = s.convert_alpha()
-        _umbrellas[n] = s
+        _umbrellas[n] = icons.quick(s)
     return s
 
 
@@ -683,8 +682,9 @@ class Living:
     def draw_ground(self, surf, cx, cy):
         if self.ow.area.name == home.HOME:
             home.draw_rugs(self.ow, surf, cx, cy)
+        lantern = self.st.count("Lantern")
         for d in self.ow.drops:
-            if d.hidden and (getattr(d, "near", False) or self.st.count("Lantern")):
+            if d.hidden and (lantern or getattr(d, "near", False)):
                 k = (self.ow.t * 1.3 + d.x * 0.37) % 1.6
                 if k < 0.5:
                     s = fx.sprite("p_star", 8 + 12 * math.sin(k / 0.5 * math.pi))

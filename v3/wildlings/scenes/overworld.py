@@ -310,8 +310,7 @@ class Overworld(Draw, Act, ui.Scene):
         self.prop_tiles = {}
         for pr in self.props.values():
             if pr.solid:
-                w = (land.things.info(pr.key) or [0] * 10)[9].get("w", 1) if land.things.info(pr.key) else 1
-                for i in range(w):
+                for i in range(pr.wide):
                     self.prop_tiles[(pr.x + i, pr.y)] = pr
         return o
 
