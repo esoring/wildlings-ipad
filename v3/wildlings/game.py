@@ -4,16 +4,16 @@ import sys
 
 import pygame
 
-from . import clock
-from . import touch
+from . import audio, settings, touch
+from .settings import FPS, SCREEN_H, SCREEN_W, TITLE
 
-from . import audio
-from .settings import SCREEN_W, SCREEN_H, FPS, TITLE, RIVAL_NAME
+GAME_MINUTES_PER_SECOND = 1.0
 
 
 class Game:
     def __init__(self, headless=False):
         pygame.init()
+        settings.load()
         if not headless:
             audio.init()
         pygame.display.set_caption(TITLE)
@@ -23,10 +23,10 @@ class Game:
         self.state = None
         self.running = True
         self.overworld = None
-        self.toasts = []        # achievement pop-ups waiting to be shown
-        self._ach_t = 0.0
+        self.toasts = []
+        self.shot = None              # tests may read the last picture
 
-    # ---- scene stack ----
+    # ---------------------------------------------------------------- scenes
     def push(self, scene, on_close=None):
         scene.on_close = on_close
         self.stack.append(scene)
@@ -35,8 +35,9 @@ class Game:
     def pop(self, scene, result=None):
         if scene in self.stack:
             self.stack.remove(scene)
-        if scene.on_close:
-            scene.on_close(result)
+        fn, scene.on_close = scene.on_close, None
+        if fn:
+            fn(result)
 
     def replace_all(self, scene):
         self.stack = [scene]
@@ -45,63 +46,84 @@ class Game:
     def top(self):
         return self.stack[-1] if self.stack else None
 
-    # ---- helpers ----
+    # ---------------------------------------------------------------- helpers
     def sfx(self, name):
         audio.sfx(name)
 
     def music(self, name):
         audio.play_music(name)
 
-    def fmt(self, msg):
-        name = self.state.name if self.state else "You"
-        return str(msg).replace("{player}", name).replace("{rival}", RIVAL_NAME)
+    def voice(self, look):
+        audio.voice(look)
 
-    # ---- loop ----
-    def step(self, dt, events):
+    def fmt(self, msg):
+        s = self.state
+        return str(msg).replace("{player}", s.name if s else "Kit").replace("{partner}", s.partner_name() if s else "partner")
+
+    def toast(self, head, body="", icon=None, style="gold", sound="achieve"):
+        self.toasts.append({"head": head, "body": body, "icon": icon, "style": style, "sound": sound, "t": 0.0})
+
+    # ---------------------------------------------------------------- loop
+    def events(self, events):
         for e in events:
             if e.type == pygame.QUIT:
                 self.running = False
-            elif self.top:
-                acts = touch.gesture(e)
-                if acts is None:
-                    self.top.handle(e)
-                for kind, arg in acts or ():
-                    top = self.top
-                    if kind == "tap" and hasattr(top, "tap"):
-                        top.tap(arg)
-                    elif kind == "drag" and hasattr(top, "drag_by"):
-                        rows = touch.drag_rows(top, arg)
+                continue
+            top = self.top
+            if not top:
+                return
+            if e.type in (pygame.KEYDOWN, pygame.KEYUP):
+                settings.touch_mode = bool(getattr(e, "pad", False))
+                if e.type == pygame.KEYDOWN and top.key(e):
+                    continue
+                a = settings.action(e)
+                if a is None:
+                    continue
+                if a == "menu" and not top.wants_menu:
+                    a = "b"
+                if e.type == pygame.KEYDOWN:
+                    top.act(a)
+                else:
+                    top.release(a)
+                continue
+            for kind, arg in touch.gesture(e) or ():
+                top = self.top
+                if kind == "tap":
+                    if e.type == pygame.FINGERUP:
+                        settings.touch_mode = True
+                    top.tap(arg)
+                elif kind == "drag":
+                    if hasattr(top, "drag_px"):
+                        top.drag_px(arg)
+                    elif hasattr(top, "drag_by"):
+                        rows = touch.drag_rows(top, arg[1])
                         if rows:
                             top.drag_by(rows)
+
+    def step(self, dt, events=()):
+        self.events(events)
+        for a in touch.repeats(dt):
+            if self.top and not self.top.wants_menu:
+                self.top.act(a)
         if self.state:
             self.state.time += dt
-            if not getattr(self.top, "pause_clock", False):
-                self.state.clock += dt * clock.GAME_MINUTES_PER_SECOND
-        # update top scene; also let scenes below that want it (e.g. overworld anims) tick
+            if self.top is not None and not self.top.pause_clock:
+                self.state.clock += dt * GAME_MINUTES_PER_SECOND
         for sc in list(self.stack):
-            if sc is self.top or getattr(sc, "always_update", False):
+            if sc is self.top or sc.always_update:
                 sc.update(dt)
-        self.check_achievements(dt)
+        self._toasts(dt)
+        audio.update(dt)
         self.draw()
 
-    def check_achievements(self, dt):
-        """Twice a second, outside battles, unlock achievements and queue their pop-ups."""
+    def _toasts(self, dt):
         from .ui import TOAST_TIME
-        if self.state and self.top is not None and getattr(self.top, "toast_ok", True):
-            self._ach_t += dt
-            if self._ach_t >= 0.5:
-                self._ach_t = 0.0
-                from .data import achievements
-                for a in achievements.check(self.state):
-                    self.toasts.append({"a": a, "t": 0.0})
-        if self.toasts:
-            if not self.state:
-                self.toasts = []
-                return
-            if self.toasts[0]["t"] == 0.0:
-                self.sfx("achieve")
-            self.toasts[0]["t"] += dt
-            if self.toasts[0]["t"] >= TOAST_TIME:
+        if self.toasts and self.top is not None and self.top.toast_ok:
+            t = self.toasts[0]
+            if t["t"] == 0.0 and t["sound"]:
+                self.sfx(t["sound"])
+            t["t"] += dt
+            if t["t"] >= TOAST_TIME:
                 self.toasts.pop(0)
 
     def draw(self):
@@ -117,23 +139,20 @@ class Game:
             draw_toast(self.screen, self.toasts[0])
 
     async def run(self):
-        """Main loop. It is async so the browser (pygbag) gets control back
-        every frame; on a computer asyncio.run() drives it just the same."""
+        """Async, so the browser gets control back every frame; on a computer asyncio.run() drives it just the same."""
         from .scenes.title import Title
         self.push(Title(self))
-        show_fps = False
+        show = False
         while self.running and self.stack:
             dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
-            events = pygame.event.get()
-            events += touch.poll(dt)         # the on-screen pad, as key events
+            events = pygame.event.get() + touch.poll(dt)
             for e in events:
                 if e.type == pygame.KEYDOWN and e.key == pygame.K_F3:
-                    show_fps = not show_fps   # F3: frame-rate counter
+                    show = not show
             self.step(dt, events)
-            if show_fps:
+            if show:
                 from .ui import text
-                text(self.screen, "%d fps" % round(self.clock.get_fps()), (8, 6), 24, (255, 255, 255),
-                     shadow=(0, 0, 0))
+                text(self.screen, "%d fps" % round(self.clock.get_fps()), (SCREEN_W - 8, 6), "s", (255, 255, 255), "right", shadow=(0, 0, 0))
             pygame.display.flip()
             await asyncio.sleep(0)
         if sys.platform != "emscripten":

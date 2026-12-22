@@ -9,12 +9,11 @@ exactly as with a keyboard:
 
     D-pad = arrow keys    A = Z    B = X    MENU = Esc    MAP = M    RUN = Shift
 
-A held direction repeats in menus.
-
 Touches on the game picture itself (a finger, or the mouse on a computer)
 become gestures: a short press without moving is a tap, handed to the top
 scene's tap(pos); sliding a finger is a drag, which scrolls the scenes that
-have a drag_step (pixels per list row) and a drag_by(rows) method.
+have a drag_step (pixels per list row) and a drag_by(rows) method, or goes
+pixel by pixel to a scene with drag_px((dx, dy)).
 """
 import sys
 
@@ -27,13 +26,12 @@ WEB = sys.platform == "emscripten"
 # bit of wlRead() -> key it stands for
 PAD = ((1, pygame.K_UP), (2, pygame.K_DOWN), (4, pygame.K_LEFT), (8, pygame.K_RIGHT),
        (16, pygame.K_z), (32, pygame.K_x), (64, pygame.K_ESCAPE), (128, pygame.K_m))
-DIRECTION_KEYS = (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT)
 REPEAT_DELAY, REPEAT_EVERY = 0.38, 0.11
 
 held_keys = set()      # keys held on the pad right now
 run = False            # the RUN toggle
 _mask = 0
-_repeat = {}           # direction key -> seconds until it repeats
+_repeat = {}           # direction -> seconds until it repeats
 _last_finger = -10000  # pygame ticks of the last finger touch
 _press = None          # the finger or mouse press being followed
 TAP_SLOP = 14          # game pixels a press may wander and still be a tap
@@ -67,38 +65,35 @@ def poll(dt):
         if now and not was:
             held_keys.add(key)
             events.append(_key_event(pygame.KEYDOWN, key))
-            if key in DIRECTION_KEYS:
-                _repeat[key] = REPEAT_DELAY
         elif was and not now:
             held_keys.discard(key)
-            _repeat.pop(key, None)
             events.append(_key_event(pygame.KEYUP, key))
-        elif now and key in _repeat:
-            _repeat[key] -= dt
-            if _repeat[key] <= 0:
-                _repeat[key] += REPEAT_EVERY
-                events.append(_key_event(pygame.KEYDOWN, key))
     _mask = mask
     return events
 
 
-class _Keys:
-    """pygame.key.get_pressed(), with the pad's held buttons added."""
+def repeats(dt):
+    """Directions that repeat because they are held down (for menus)."""
+    out = []
+    for a in ("up", "down", "left", "right"):
+        if held(a):
+            left = _repeat.get(a, REPEAT_DELAY) - dt
+            if left <= 0:
+                left += REPEAT_EVERY
+                out.append(a)
+            _repeat[a] = left
+        else:
+            _repeat.pop(a, None)
+    return out
 
-    def __init__(self):
-        self.real = pygame.key.get_pressed()
 
-    def __getitem__(self, key):
-        return bool(self.real[key]) or key in held_keys
-
-
-def pressed():
-    return _Keys()
-
-
-def running():
-    k = pressed()
-    return run or k[pygame.K_LSHIFT] or k[pygame.K_RSHIFT]
+def held(action):
+    """Is a key (or pad button) for this action held down?"""
+    from . import settings
+    if any(settings.PAD_ACTIONS.get(k) == action for k in held_keys):
+        return True
+    real = pygame.key.get_pressed()
+    return any(real[k] for k in settings.keys[action])
 
 
 def _pos(event):
@@ -110,8 +105,8 @@ def _pos(event):
 def gesture(event):
     """Taps and drags in a finger or mouse event.
 
-    Returns None when the event is not a touch or click (it then goes to the scene's
-    handle() as usual), else a list of ("tap", (x, y)) and ("drag", dy) items."""
+    Returns None when the event is not a touch or click, else a list of
+    ("tap", (x, y)) and ("drag", (dx, dy)) items."""
     global _last_finger, _press
     t = event.type
     if t in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP):
@@ -139,9 +134,9 @@ def gesture(event):
             _press["drag"] = True
         out = []
         if _press["drag"]:
-            dy = pos[1] - _press["last"][1]
-            if dy:
-                out.append(("drag", dy))
+            d = (pos[0] - _press["last"][0], pos[1] - _press["last"][1])
+            if d != (0, 0):
+                out.append(("drag", d))
         _press["last"] = pos
         return out
     done, _press = _press, None    # released
@@ -158,14 +153,6 @@ def drag_rows(scene, dy):
     rows = int(_press["acc"] / step)
     _press["acc"] -= rows * step
     return rows
-
-
-def press(scene, key):
-    """Give a scene the key a pad button stands for, as if it had been pressed."""
-    scene.handle(_key_event(pygame.KEYDOWN, key))
-
-
-CONFIRM, CANCEL = pygame.K_z, pygame.K_x
 
 
 def hit(rect, pos, grow=0):

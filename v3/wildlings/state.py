@@ -1,88 +1,49 @@
-"""Persistent player state + save/load."""
+"""Everything that is remembered about an adventure, and the save slots."""
 import json
-import os
-import sys
+import random
+import time as _time
 
-from . import clock
+from . import clock, store
 from .creature import Creature
-from .settings import SAVE_FILE, MAX_PARTY
+from .data.items import ITEMS
+from .settings import MAX_PARTY
 
-# In the browser build (pygbag) files vanish when the page reloads, so the
-# save game lives in the browser's localStorage instead.
-WEB = sys.platform == "emscripten"
-WEB_SAVE_KEY = "wildlings2_save"
+SLOTS = (1, 2, 3)
+FOG_W, FOG_H = 38, 26            # cells of 8 x 8 tiles on the world map
+# name: default; lists, dicts and sets are copied for each new game
+FIELDS = dict(
+    name="Kit", look={"body": "kit_a", "skin": "light", "hair": "brown", "outfit": "red"}, coins=600, bag={}, bag_fav=[], bag_new=[], harmony=0,
+    map="world", x=60, y=66, dir="down", respawn=["prelude/home", 6, 6], time=0.0, clock=float(clock.START_MINUTE), flags=set(), steps={}, tracked="",
+    chimes=[], score=[0, 0], clues=[], dex={}, fog="", towns=set(), caves=set(), marks=[], companion="", friends={}, memory={}, journal=[], buffs={},
+    stats={}, achievements=set(), difficulty="normal", rules=[], rep={"rangers": 0, "wardens": 0, "scholars": 0}, taken=set(), cleared=set(),
+    follow=0, presets=[], kin={}, home={}, garden={}, eggs=[], nest=[], sanctuary=[], furniture={}, trophies=[], photos=[], recipes=set(), events={},
+    day=0, depth=0, tmap=None, stuck=[], boat=False, wins={}, records={}, letters=[], shards=0, seed=0, starter="", forced_weather="", fished={}, ship="",
+    played_scenes=[], news=[], mount="", counters={},
+)
 
 
-def _web_storage():
-    import platform  # pygbag exposes the JavaScript window here
-    return platform.window.localStorage
+def _copy(v):
+    return type(v)(v) if isinstance(v, (list, dict, set)) else v
 
 
 class State:
     def __init__(self, name="Kit"):
+        for k, v in FIELDS.items():
+            setattr(self, k, _copy(v))
+        self.look = dict(FIELDS["look"])
+        self.rep = dict(FIELDS["rep"])
         self.name = name
-        self.party = []
-        self.box = []
-        self.bag = {}
-        self.money = 500
-        self.flags = set()
-        self.sigils = []
-        self.map = "willowbrook"
-        self.x, self.y = 6, 9
-        self.dir = "down"
-        self.respawn = ("willowbrook", 6, 9)
-        self.seen = set()
-        self.caught = set()
-        self.time = 0.0
-        self.starter = None
-        self.rival_starter = None
-        # 2.0
-        self.clock = float(clock.START_MINUTE)   # game minutes since the adventure began
-        self.visited = set()                     # map ids, for the region map
-        self.achievements = set()
-        self.stats = {}                          # counters for achievements
-        self.faced = set()                       # species battled at least once (shows their types)
-        self.forced_weather = None
+        self.seed = random.getrandbits(30)
+        self.party, self.box = [], []
+        self.slot = 1
+        self._fog = None
 
-    # ---- helpers ----
-    def has(self, flag):
-        return flag in self.flags
+    # ---------------------------------------------------------------- flags and counters
+    def has(self, *flags):
+        return all(f in self.flags for f in flags)
 
-    def cond(self, show_if=None, hide_if=None):
-        if show_if and not all(f in self.flags for f in show_if):
-            return False
-        if hide_if and any(f in self.flags for f in hide_if):
-            return False
-        return True
-
-    def add_item(self, item, n=1):
-        self.bag[item] = self.bag.get(item, 0) + n
-
-    def use_item(self, item):
-        if self.bag.get(item, 0) > 0:
-            self.bag[item] -= 1
-            if self.bag[item] <= 0:
-                del self.bag[item]
-            return True
-        return False
-
-    def add_creature(self, c):
-        """Returns 'party' or 'box'."""
-        self.caught.add(c.species)
-        self.seen.add(c.species)
-        if len(self.party) < MAX_PARTY:
-            self.party.append(c)
-            return "party"
-        c.heal_full()
-        self.box.append(c)
-        return "box"
-
-    def sync_sigil_flags(self):
-        """Flags scripts and triggers can test: sigils_1 .. sigils_N, and gate_open with five Sigils."""
-        for i in range(1, len(self.sigils) + 1):
-            self.flags.add("sigils_%d" % i)
-        if len(self.sigils) >= 5:
-            self.flags.add("gate_open")
+    def set(self, *flags):
+        self.flags.update(flags)
 
     def bump(self, key, n=1):
         self.stats[key] = self.stats.get(key, 0) + n
@@ -95,6 +56,70 @@ class State:
     def phase(self):
         return clock.phase(self.clock)
 
+    def partner_name(self):
+        for c in self.party:
+            if c.mark == "partner":
+                return c.name
+        return self.party[0].name if self.party else "your partner"
+
+    # ---------------------------------------------------------------- bag
+    def add_item(self, item, n=1):
+        assert item in ITEMS, item
+        if item not in self.bag and item not in self.bag_new:
+            self.bag_new = (self.bag_new + [item])[-30:]
+        self.bag[item] = self.bag.get(item, 0) + n
+
+    def use_item(self, item, n=1):
+        if self.bag.get(item, 0) < n:
+            return False
+        self.bag[item] -= n
+        if self.bag[item] <= 0:
+            del self.bag[item]
+        return True
+
+    def count(self, item):
+        return self.bag.get(item, 0)
+
+    # ---------------------------------------------------------------- Wildlings
+    def see(self, species, rare=False, where=None):
+        e = self.dex.setdefault(species, [0, 0, 0, []])       # seen, befriended, rare ones seen, places
+        e[0] += 1
+        e[2] += bool(rare)
+        if where and where not in e[3]:
+            e[3] = (e[3] + [where])[-12:]
+
+    def seen(self, species):
+        return species in self.dex
+
+    def caught(self, species):
+        return self.dex.get(species, (0, 0))[1] > 0
+
+    def caught_count(self):
+        return sum(1 for e in self.dex.values() if e[1])
+
+    def add_creature(self, c, place="", count=True):
+        """Returns "party" or "box"."""
+        if species_new := not self.caught(c.species):
+            self.bump("species")
+        if count:
+            self.see(c.species, c.rare)
+            self.dex[c.species][1] += 1
+        if c.met is None:
+            c.met = [place, c.level, clock.day_number(self.clock)]
+        self.last_new = species_new
+        if len(self.party) < MAX_PARTY:
+            self.party.append(c)
+            return "party"
+        c.heal_full()
+        self.box.append(c)
+        return "box"
+
+    def find(self, uid):
+        for c in self.party + self.box:
+            if c.uid == uid:
+                return c
+        return None
+
     def first_alive(self):
         for i, c in enumerate(self.party):
             if not c.fainted:
@@ -105,71 +130,112 @@ class State:
         for c in self.party:
             c.heal_full()
 
-    # ---- persistence ----
+    def leader(self):
+        """The Wildling that walks behind the player."""
+        if self.follow < 0 or not self.party:
+            return None
+        c = self.party[self.follow % len(self.party)]
+        return c if not c.fainted else next((p for p in self.party if not p.fainted), None)
+
+    # ---------------------------------------------------------------- dishes
+    def buff_on(self, name):
+        return self.buffs.get(name, 0) > self.time
+
+    def active_buffs(self):
+        return [b for b, t in self.buffs.items() if t > self.time]
+
+    # ---------------------------------------------------------------- fog of the world map
+    def fog_bits(self):
+        if self._fog is None:
+            self._fog = bytearray(FOG_W * FOG_H)
+            if self.fog:
+                v = int(self.fog, 16)
+                for i in range(FOG_W * FOG_H):
+                    self._fog[i] = v >> i & 1
+        return self._fog
+
+    def explore(self, x, y, r=1):
+        """Clears the fog around a tile; returns how many cells are new."""
+        f = self.fog_bits()
+        cx, cy, new = x // 8, y // 8, 0
+        for j in range(cy - r, cy + r + 1):
+            for i in range(cx - r, cx + r + 1):
+                if 0 <= i < FOG_W and 0 <= j < FOG_H and not f[j * FOG_W + i]:
+                    f[j * FOG_W + i] = 1
+                    new += 1
+        return new
+
+    def explored(self, x, y):
+        cx, cy = int(x) // 8, int(y) // 8
+        return 0 <= cx < FOG_W and 0 <= cy < FOG_H and bool(self.fog_bits()[cy * FOG_W + cx])
+
+    # ---------------------------------------------------------------- saving
     def to_dict(self):
-        return {
-            "name": self.name, "party": [c.to_dict() for c in self.party], "box": [c.to_dict() for c in self.box],
-            "bag": self.bag, "money": self.money, "flags": sorted(self.flags), "sigils": self.sigils,
-            "map": self.map, "x": self.x, "y": self.y, "dir": self.dir, "respawn": list(self.respawn),
-            "seen": sorted(self.seen), "caught": sorted(self.caught), "time": self.time,
-            "starter": self.starter, "rival_starter": self.rival_starter,
-            "clock": self.clock, "visited": sorted(self.visited), "achievements": sorted(self.achievements),
-            "stats": self.stats, "faced": sorted(self.faced), "version": 2,
-        }
+        if self._fog is not None:
+            self.fog = "%x" % sum(1 << i for i, b in enumerate(self._fog) if b)
+        d = {}
+        for k in FIELDS:
+            v = getattr(self, k)
+            d[k] = sorted(v) if isinstance(v, set) else round(v, 1) if isinstance(v, float) else v
+        d["party"] = [c.to_dict() for c in self.party]
+        d["box"] = [c.to_dict() for c in self.box]
+        d["eggs"] = [[c.to_dict(), n] for c, n in self.eggs]
+        d["version"] = 3
+        d["saved"] = int(_time.time())
+        return d
 
     @classmethod
     def from_dict(cls, d):
-        s = cls(d["name"])
-        s.party = [Creature.from_dict(c) for c in d["party"]]
-        s.box = [Creature.from_dict(c) for c in d["box"]]
-        s.bag = dict(d["bag"])
-        s.money = d["money"]
-        s.flags = set(d["flags"])
-        s.sigils = list(d["sigils"])
-        s.map, s.x, s.y, s.dir = d["map"], d["x"], d["y"], d["dir"]
-        s.respawn = tuple(d["respawn"])
-        s.seen, s.caught = set(d["seen"]), set(d["caught"])
-        s.time = d.get("time", 0.0)
-        s.starter = d.get("starter")
-        s.rival_starter = d.get("rival_starter")
-        s.clock = float(d.get("clock", clock.START_MINUTE))
-        s.visited = set(d.get("visited", []))
-        s.achievements = set(d.get("achievements", []))
-        s.stats = dict(d.get("stats", {}))
-        s.faced = set(d.get("faced", []))
-        s.sync_sigil_flags()
+        s = cls(d.get("name", "Kit"))
+        for k, v in FIELDS.items():
+            if k in d:
+                setattr(s, k, set(d[k]) if isinstance(v, set) else d[k])
+        s.party = [Creature.from_dict(c) for c in d.get("party", [])]
+        s.box = [Creature.from_dict(c) for c in d.get("box", [])]
+        s.eggs = [[Creature.from_dict(c), n] for c, n in d.get("eggs", [])]
+        s.bag = {k: v for k, v in s.bag.items() if k in ITEMS and v > 0}
+        s._fog = None
         return s
 
-    def save(self, path=SAVE_FILE):
-        if WEB and path == SAVE_FILE:
-            try:
-                _web_storage().setItem(WEB_SAVE_KEY, json.dumps(self.to_dict()))
-                return
-            except Exception as e:  # storage blocked: keep a copy for this visit
-                print("browser save failed, using a temporary file:", e)
-        tmp = path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(self.to_dict(), f, indent=1)
-        os.replace(tmp, path)
+    def meta(self):
+        """What the title screen shows about a slot."""
+        return {"name": self.name, "time": int(self.time), "chimes": len(self.chimes), "score": self.score, "place": self.map, "zone": self.ship or "", "look": self.look,
+                "team": [[c.species, c.level, c.rare] for c in self.party], "caught": self.caught_count(), "day": clock.day_number(self.clock),
+                "difficulty": self.difficulty, "saved": int(_time.time()), "done": sum(1 for v in self.steps.values() if v == "done")}
 
-    @staticmethod
-    def exists(path=SAVE_FILE):
-        if WEB and path == SAVE_FILE:
-            try:
-                if _web_storage().getItem(WEB_SAVE_KEY):
-                    return True
-            except Exception:
-                pass
-        return os.path.exists(path)
+    def save(self, slot=None):
+        slot = slot or self.slot
+        old = store.load("slot%d" % slot)
+        if old:
+            store.save("slot%d_old" % slot, old)
+        ok = store.save("slot%d" % slot, json.dumps(self.to_dict(), separators=(",", ":")))
+        store.save("slot%d_meta" % slot, json.dumps(self.meta(), separators=(",", ":")))
+        return ok
 
     @classmethod
-    def load(cls, path=SAVE_FILE):
-        if WEB and path == SAVE_FILE:
-            try:
-                data = _web_storage().getItem(WEB_SAVE_KEY)
-            except Exception:
-                data = None
-            if data:
-                return cls.from_dict(json.loads(str(data)))
-        with open(path) as f:
-            return cls.from_dict(json.load(f))
+    def load(cls, slot):
+        for key in ("slot%d" % slot, "slot%d_old" % slot):
+            raw = store.load(key)
+            if raw:
+                try:
+                    s = cls.from_dict(json.loads(raw))
+                    s.slot = slot
+                    return s
+                except (ValueError, KeyError, TypeError) as e:
+                    print("cannot read", key, e)
+        return None
+
+
+def slot_meta(slot):
+    raw = store.load("slot%d_meta" % slot)
+    if raw and store.load("slot%d" % slot):
+        try:
+            return json.loads(raw)
+        except ValueError:
+            pass
+    return None
+
+
+def erase(slot):
+    for k in ("slot%d", "slot%d_old", "slot%d_meta"):
+        store.delete(k % slot)

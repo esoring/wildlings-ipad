@@ -139,10 +139,10 @@ CAVES = {
 
 # what one finds in the chests: map -> {(x, y): (item, number)}
 CHESTS = {
-    "echo_hollow": {(7, 6): ("evo_stone", 1)}, "glasswind": {(7, 15): ("rare_candy", 2)}, "mine": {(57, 7): ("iron_plate", 1)},
-    "crescendo": {(6, 16): ("ember_heart", 1)}, "quiet_house": {(38, 7): ("quiet_bell", 1), (43, 11): ("orb_grand", 5)},
-    "underhall": {(9, 9): ("sun_disc", 1), (54, 9): ("rare_candy", 2)}, "spire_a": {(8, 21): ("full_remedy", 3)},
-    "spire_b": {(17, 22): ("orb_master", 1)}, "grotto_falls": {(5, 6): ("tide_pearl", 1)}, "grotto_strand": {(26, 6): ("treasure_map", 1)},
-    "grotto_tomb": {(26, 8): ("dune_idol", 1)}, "grotto_den": {(5, 7): ("frost_fang", 1)}, "grotto_drift": {(27, 6): ("orb_master", 1)},
-    "grotto_fen": {(5, 8): ("leaf_brooch", 1)},
+    "echo_hollow": {(7, 6): ("Moon Crystal", 1)}, "glasswind": {(7, 15): ("Star Syrup", 2)}, "mine": {(57, 7): ("Iron Plate", 1)},
+    "crescendo": {(6, 16): ("Ember Heart", 1)}, "quiet_house": {(38, 7): ("Quiet Bell", 1), (43, 11): ("Star Orb", 5)},
+    "underhall": {(9, 9): ("Sun Disc", 1), (54, 9): ("Star Syrup", 2)}, "spire_a": {(8, 21): ("Sunpetal Tea", 3)},
+    "spire_b": {(17, 22): ("Aria Orb", 1)}, "grotto_falls": {(5, 6): ("Tide Pearl", 1)}, "grotto_strand": {(26, 6): ("Treasure Map", 1)},
+    "grotto_tomb": {(26, 8): ("Dune Idol", 1)}, "grotto_den": {(5, 7): ("Frost Fang", 1)}, "grotto_drift": {(27, 6): ("Aria Orb", 1)},
+    "grotto_fen": {(5, 8): ("Leaf Brooch", 1)},
 }
