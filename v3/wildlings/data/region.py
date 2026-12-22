@@ -368,7 +368,7 @@ LONE = {
     "grotto_den": ("cave",) + _at("cave", 640, 282) + ("snow", None),
     "grotto_drift": ("cave",) + _at("cave", 1167, 546) + ("rock", None),
     "grotto_fen": ("cave",) + _at("cave", 398, 466) + ("rock", None),
-    "grotto_cape": ("cave",) + _at("cave", 1034, 838) + ("rock", None),
+    "spire": ("spire",) + _at("spire", 1034, 840) + ("violet", "SPIRE OF RESTS\nProperty of the Sordine Foundation. No singing."),
 }
 # open-air landmarks painted on the ground
 SUNSTAGE = tuple(int(v) for v in P(276, 664))

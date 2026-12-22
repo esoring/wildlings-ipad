@@ -1,25 +1,30 @@
-"""Third stage of the world builder: paints every pixel of the land.
+"""Third stage of the world builder: paints every pixel of the land, 32 per tile.
 
 The picture is made of codes: material * 16 + shade. A colour table gives each code one colour per season, and
 animated codes (water, lava, wind in the grass) one colour per animation frame. The game shows the ground as
-8-bit surfaces, so changing seasons and moving water are just palette changes. Build time only (numpy, scipy).
+8-bit surfaces, so changing seasons and moving water are just palette changes. The land is painted in windows with
+a margin; everything random depends on world coordinates only, so the windows fit together and can be painted in
+parallel. Build time only (numpy, scipy).
 """
+import math
 import time
 
 import numpy as np
 from scipy import ndimage as ndi
 
 import flora_art
+import hd
 import world_build as B
-from world_build import (ROAD, STONE, SLATE, BRICK, SANDSTONE, SOIL, POOL, GRASS, FLOWER, FACE, STAIRS, BRIDGE, CROP, PEAK,
-                         WALL, HEDGE)
+from world_build import (ROAD, STONE, SLATE, BRICK, SANDSTONE, SOIL, POOL, GRASS, FLOWER, FACE, STAIRS, BRIDGE, CROP, PEAK)
 from world_terrain import (H, W, SPRING, SUMMER, AUTUMN, SNOW, DESERT, ASH, MARSH, CENTRE, BEACH, WATER, LAVA)
 
-A = 16
+A = 32
 PH, PW = H * A, W * A
 FRAMES = 8
-GLOBAL_Q = 4             # "quarter" of everything that always follows the calendar
-QUARTER = {SPRING: 0, SUMMER: 1, AUTUMN: 2, SNOW: 3, CENTRE: 4, DESERT: 4, ASH: 4, MARSH: 0, BEACH: 4}
+MARGIN = 7
+QUARTER = {SPRING: 0, SUMMER: 1, AUTUMN: 2, SNOW: 3, CENTRE: 4, DESERT: 4, ASH: 4, MARSH: 0, BEACH: 4}    # 4 follows the calendar
+GREEN = (SPRING, SUMMER, AUTUMN, CENTRE, MARSH)
+F = np.float32
 
 
 def up(m):
@@ -29,17 +34,22 @@ def up(m):
 def blur(m, s):
     """Two box passes: close to a gaussian of the same width and much faster."""
     k = max(3, int(round(s * 2.45)) | 1)
-    return ndi.uniform_filter(ndi.uniform_filter(m.astype(np.float32), k, mode="nearest"), k, mode="nearest")
+    return ndi.uniform_filter(ndi.uniform_filter(m.astype(F), k, mode="nearest"), k, mode="nearest")
 
 
-def pnoise(scale, seed, octaves=2):
-    """Pixel noise -1..1, computed at quarter size."""
-    n = B.noise(scale / 4, seed, octaves, (PH // 4 + 2, PW // 4 + 2))
-    n = ndi.zoom(n, 4, order=1)
-    return n[:PH, :PW].astype(np.float32)
+_grids = {}
+_ground = {}
 
 
-BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], np.float32) / 16 - 0.47
+def grid(scale, seed, octaves=2, step=8):
+    """Coarse noise for the whole land, one value per 8 pixels."""
+    key = (scale, seed, octaves, step)
+    if key not in _grids:
+        _grids[key] = B.noise(scale / step, seed, octaves, (PH // step + 3, PW // step + 3)).astype(F)
+    return _grids[key]
+
+
+BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], F) / 16 - 0.47
 
 
 class Colours:
@@ -74,7 +84,7 @@ class Colours:
         return self.names[key]
 
     def __getitem__(self, name):
-        return np.uint16(self.names[name])
+        return self.names[name]
 
 
 def mul(c, f, tint=(18, 16, 48)):
@@ -221,6 +231,7 @@ def make_materials(C):
             an[k] = lambda s, t, k=k, rows=rows, g=g: rows[s][k] if t < 4 else g[s][2]
             an[6 + k] = lambda s, t, k=k, rows=rows, g=g: rows[s][k] if t >= 4 else g[s][2]
         C.mat("fl%d" % m, QUARTER[m], two, an)
+        C.mat("fs%d" % m, QUARTER[m], [r + [g[s][0], g[s][1]] for s, r in enumerate(rows)])
     C.mat("snowrock", 3, [(94, 104, 140), (128, 142, 178), (166, 182, 212), (206, 220, 240), (234, 242, 251), (255, 255, 255),
                           (52, 56, 82)])
 
@@ -229,450 +240,624 @@ def tpl(rows):
     return [(y, x, int(c)) for y, r in enumerate(rows) for x, c in enumerate(r) if c != "."]
 
 
-TUFTS = [tpl(t) for t in (["3.3", "131", ".1."], [".3.", "313", ".1."], ["1.1", ".1."], ["33", "3."], ["11"], ["4"], ["1"],
-                           [".4", "31", "1."], ["3..3", "1331", ".11."], ["0.0", "101"], ["33.", "133", ".11"])]
+TUFTS = [tpl(t) for t in (
+    ["...3...", "3..3..3", ".3.3.3.", ".13331.", "..111.."], [".3....", "..3..3", "3.3.3.", ".3331.", "..11.."], ["1...1", ".1.1.", "..1.."], ["33", "3."], ["..3", ".33"],
+    ["4.", "34"], [".33.", "3443", ".33.", "..1."], ["...4", "..3.", ".3..", "13..", "1..."], ["1..1..", ".1.1.1", "..11.."], ["4....", ".3...", "..3.3", "..33.", "..1.."], ["11"], ["1", "1"],
+    ["..3..", "3.3..", ".33.3", ".1331", "..11."], ["1.."], [".4..4", "3.33.", ".331.", "..1.."])]
+CROPS = [tpl(t) for t in (
+    [".....55.....", "....5445....", "..3.5445.3..", ".343.44.343.", "..343443.3..", "...3433433..", "....2332....", ".3...22...3.", ".233.22.332.", "..2332332...", "....1221....", ".....11....."],
+    ["...5....5...", "..545..545..", "..545..545..", "...44..44...", ".3..4334..3.", ".343.33.343.", "..334334433.", "....3333....", ".2...22..2..", ".223.22.322.", "...222222...", ".....11.....",])]
+FLOWERS = [tpl(t) for t in ([".22.", "2112", "2112", ".22."], [".2.2.", "22122", ".111.", "22122", ".2.2."], ["2.2", ".1.", "2.2"], [".2.", "212", ".2."], ["22.", "212", ".22"])]
+
+
+class Slice:
+    """The part of the world that a window needs, with its own tile coordinates."""
+
+    def __init__(self, w, x0, y0, x1, y1):
+        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
+        s = np.s_[y0:y1, x0:x1]
+        for k in ("mat", "top", "biome", "hgt", "land", "sea", "fresh", "road", "street", "cone", "cliff_coast", "under"):
+            setattr(self, k, getattr(w, k)[s])
+
+
+def prepare(w):
+    """Global helpers that every window shares."""
+    base = w.mat
+    soft = np.isin(base, GREEN + (SNOW, DESERT, ASH, BEACH))
+    und = np.where(soft, base, w.biome)
+    und = np.where((base == WATER) & ~soft, 255, und)
+    idx = ndi.distance_transform_edt(und == 255, return_indices=True)[1]
+    w.under = und[idx[0], idx[1]]
+    w.walk = ~w.solid() | (w.mat == WATER)
+    p = (w.top == PEAK)
+    w.peak_d = ndi.distance_transform_edt(p).astype(F)
+    for a in ((18, 1), (68, 2, 3), (150, 5, 2), (34, 6, 3), (120, 7, 2)):
+        grid(*a)
+    return w
 
 
 class Painter:
-    def __init__(self, w, verbose=False):
-        self.w = w
+    def __init__(self, w, win=None, verbose=False):
+        """win: tiles (x0, y0, x1, y1) without the margin."""
+        win = win or (0, 0, W, H)
+        self.win = win
+        X0, Y0, X1, Y1 = max(0, win[0] - MARGIN), max(0, win[1] - MARGIN), min(W, win[2] + MARGIN), min(H, win[3] + MARGIN)
+        self.world = w
+        self.w = Slice(w, X0, Y0, X1, Y1)
+        self.X0, self.Y0 = X0 * A, Y0 * A
+        self.h, self.wd = (Y1 - Y0) * A, (X1 - X0) * A
         self.C = Colours()
         make_materials(self.C)
-        self.rng = np.random.default_rng(505)
-        self.code = np.zeros((PH, PW), np.uint16)
-        self.shadow = np.zeros((PH, PW), bool)
-        self.by = np.arange(PH)[:, None]
-        self.bx = np.arange(PW)[None, :]
-        self.bayer = np.tile(BAYER, (PH // 4, PW // 4))
-        self.n8 = pnoise(9, 1)
-        self.n30 = pnoise(34, 2, 3)
-        for step in ("ground", "tall_grass", "flowers", "roads", "soil", "water", "special", "cliffs", "bridges", "shadows",
-                     "mountains", "trees", "apply_shadow"):
+        self.shadow = np.zeros((self.h, self.wd), bool)
+        self.by = (np.arange(self.h) + self.Y0)[:, None].astype(np.int32)
+        self.bx = (np.arange(self.wd) + self.X0)[None, :].astype(np.int32)
+        self.bayer = np.tile(BAYER, (self.h // 4, self.wd // 4))
+        self.n8 = self.noise(18, 1)
+        self.n30 = self.noise(68, 2, 3)
+        self.hash = (((self.bx * 73856093) ^ (self.by * 19349663)).astype(np.uint32) * np.uint32(2654435761) >> np.uint32(16)).astype(np.uint16) % 1000
+        for step in ("ground", "tall_grass", "flowers", "roads", "soil", "water", "special", "cliffs", "bridges", "shadows", "mountains", "props", "joined", "trees", "apply_shadow"):
             t = time.time()
             getattr(self, step)()
             if verbose:
                 print("  %-13s %.1f s" % (step, time.time() - t))
 
     # -- helpers -----------------------------------------------------------
-    def smooth(self, tiles, sigma=4.5, amp=0.12):
+    def noise(self, scale, seed, octaves=2, step=8):
+        g = grid(scale, seed, octaves, step)
+        y, x = (np.arange(self.h) + self.Y0) / step, (np.arange(self.wd) + self.X0) / step
+        yi, xi = y.astype(int), x.astype(int)
+        fy, fx = (y - yi).astype(F)[:, None], (x - xi).astype(F)[None, :]
+        r0, r1 = g[yi], g[yi + 1]
+        a = r0[:, xi] * (1 - fx) + r0[:, xi + 1] * fx
+        b = r1[:, xi] * (1 - fx) + r1[:, xi + 1] * fx
+        return a * (1 - fy) + b * fy
+
+    def smooth(self, tiles, sigma=9.0, amp=0.12):
         return blur(up(tiles), sigma) + self.n8 * amp > 0.5
 
     def scatter(self, gy, gx, seed, prob=1.0):
-        """Jittered grid of stamp positions."""
-        rng = np.random.default_rng(seed)
-        ys, xs = np.mgrid[0:PH // gy, 0:PW // gx]
-        ys = (ys * gy + rng.integers(0, gy, ys.shape)).ravel()
-        xs = (xs * gx + rng.integers(0, gx, xs.shape)).ravel()
-        k = rng.random(len(ys)) < prob
-        return ys[k], xs[k], rng
+        """Jittered grid of stamp positions (window pixels) and one random number for each."""
+        gy0, gx0 = max(0, self.Y0 // gy - 1), max(0, self.X0 // gx - 1)
+        ys, xs = np.mgrid[gy0:(self.Y0 + self.h) // gy + 1, gx0:(self.X0 + self.wd) // gx + 1]
+        a = (ys * 7919 + xs * 104729 + seed * 1299709).astype(np.uint32) * np.uint32(2654435761)
+        a ^= a >> np.uint32(15)
+        a = a * np.uint32(2246822519)
+        a ^= a >> np.uint32(13)
+        y = ys * gy + (a % np.uint32(gy)).astype(int) - self.Y0
+        x = xs * gx + ((a >> np.uint32(8)) % np.uint32(gx)).astype(int) - self.X0
+        r = ((a >> np.uint32(12)) % np.uint32(4096)).astype(int)
+        k = (r / 4096.0 < prob) & (y >= 0) & (x >= 0) & (y < self.h) & (x < self.wd)
+        r2 = ((a >> np.uint32(3)) ^ (a >> np.uint32(19))) % np.uint32(9973)
+        return y[k], x[k], r2[k].astype(int)
 
     def stamp(self, sh, ys, xs, t, mask=None):
         for dy, dx, c in t:
             y, x = ys + dy, xs + dx
-            ok = (y < PH) & (x < PW)
+            ok = (y < self.h) & (x < self.wd)
             y, x = y[ok], x[ok]
             if mask is not None:
                 ok = mask[y, x]
                 y, x = y[ok], x[ok]
             sh[y, x] = c
 
-    def rim(self, m):
-        """1-pixel inner edges: (any side, top side, bottom side)."""
-        u = np.zeros_like(m)
-        u[1:] = m[:-1]
-        d = np.zeros_like(m)
-        d[:-1] = m[1:]
-        l = np.zeros_like(m)
-        l[:, 1:] = m[:, :-1]
-        r = np.zeros_like(m)
-        r[:, :-1] = m[:, 1:]
-        return m & ~(u & d & l & r), m & ~u, m & ~d
+    @staticmethod
+    def rim(m, n=1):
+        """Pixels of m within n pixels of its border."""
+        a = m.copy()
+        for _ in range(n):
+            b = a.copy()
+            b[1:] &= a[:-1]
+            b[:-1] &= a[1:]
+            b[:, 1:] &= a[:, :-1]
+            b[:, :-1] &= a[:, 1:]
+            a = b
+        return m & ~a
+
+    def put(self, code, sh, k):
+        c = np.asarray(code, np.int32) * 16 + np.asarray(sh, np.int32)
+        self.code[k] = np.broadcast_to(c, k.shape)[k] if c.ndim else c
+
+    def paste(self, a, x0, y0, codes):
+        """Index picture onto the ground (window pixels); 0 is clear."""
+        h, w = a.shape
+        sy, sx = max(0, -y0), max(0, -x0)
+        ey, ex = min(h, self.h - y0), min(w, self.wd - x0)
+        if sy >= ey or sx >= ex:
+            return
+        a = a[sy:ey, sx:ex]
+        k = a > 0
+        self.code[y0 + sy:y0 + ey, x0 + sx:x0 + ex][k] = codes[a[k]]
+        self.shadow[y0 + sy:y0 + ey, x0 + sx:x0 + ex][k] = False
+
+    def ellipse_shadow(self, cx, cy, rx, ry):
+        x0, x1, y0, y1 = max(0, int(cx - rx)), min(self.wd, int(cx + rx) + 1), max(0, int(cy - ry)), min(self.h, int(cy + ry) + 1)
+        if x0 < x1 and y0 < y1:
+            yy, xx = np.ogrid[y0:y1, x0:x1]
+            self.shadow[y0:y1, x0:x1] |= ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1
 
     # -- layers --------------------------------------------------------------
     def ground(self):
         w = self.w
-        base = w.mat.copy()
-        soft = np.isin(base, (SPRING, SUMMER, AUTUMN, CENTRE, MARSH, SNOW, DESERT, ASH, BEACH))
-        und = np.where(soft, base, w.biome)
-        und = np.where((base == WATER) & ~soft, 255, und)
-        dry = und != 255
-        idx = ndi.distance_transform_edt(~dry, return_indices=True)[1]
-        self.under = und = und[idx[0], idx[1]]
-        best = np.full((PH, PW), -9, np.float32)
-        gm = np.zeros((PH, PW), np.uint8)
-        for m in (SPRING, SUMMER, AUTUMN, CENTRE, MARSH):
-            f = blur(up(und == m), 15) + self.bayer * 0.42
-            f += 0.001 * m
+        und = w.under
+        best = np.full((self.h, self.wd), -9, F)
+        gm = np.zeros((self.h, self.wd), np.uint8)
+        here = set(np.unique(und))
+        for m in GREEN:
+            if m not in here:
+                continue
+            f = blur(up(und == m), 30) + self.bayer * 0.42 + 0.001 * m
             k = f > best
             best[k] = f[k]
             gm[k] = m
-        for m, sig, amp in ((SNOW, 6, 0.16), (DESERT, 7, 0.2), (ASH, 7, 0.2), (BEACH, 5, 0.14)):
-            f = blur(up(und == m), sig) + self.n8 * amp + self.bayer * 0.16
-            gm[f > 0.5] = m
+        for m, sig, amp in ((SNOW, 12, 0.16), (DESERT, 14, 0.2), (ASH, 14, 0.2), (BEACH, 10, 0.14)):
+            if m in here:
+                f = blur(up(und == m), sig) + self.n8 * amp + self.bayer * 0.16
+                gm[(f > 0.5) | (best < -1) & (up(und == m))] = m
         self.gm = gm
-        # light and dark patches with dithered borders, then tufts
-        t = self.n30 + self.bayer * 0.22
-        sh = np.full((PH, PW), 2, np.uint8)
-        sh[t > 0.42] = 3
-        sh[t < -0.5] = 1
-        grassy = np.isin(gm, (SPRING, SUMMER, AUTUMN, CENTRE, MARSH))
-        ys, xs, rng = self.scatter(9, 11, 6, 0.62)
-        kind = rng.integers(0, len(TUFTS), len(ys))
-        for k, tf in enumerate(TUFTS):
-            self.stamp(sh, ys[kind == k], xs[kind == k], tf, grassy)
+        t = self.n30 + self.bayer * 0.26
+        sh = np.full((self.h, self.wd), 2, np.uint8)
+        sh[t > 0.40] = 3
+        sh[t < -0.46] = 1
+        grassy = np.isin(gm, GREEN)
+        for seed, prob in ((6, 0.8), (61, 0.45)):
+            ys, xs, r = self.scatter(15, 17, seed, prob)
+            kind = r % len(TUFTS)
+            for k, tf in enumerate(TUFTS):
+                self.stamp(sh, ys[kind == k], xs[kind == k], tf, grassy)
         snow = gm == SNOW
-        sh[snow] = np.where(self.n30[snow] + self.bayer[snow] * 0.3 > 0.3, 3, np.where(self.n30[snow] + self.bayer[snow] * 0.3 < -0.42, 1, 2))
-        ys, xs, rng = self.scatter(15, 17, 7, 0.5)
-        kind = rng.integers(0, 4, len(ys))
-        self.stamp(sh, ys[kind == 0], xs[kind == 0], tpl(["5"]), snow)
-        self.stamp(sh, ys[kind == 1], xs[kind == 1], tpl(["6"]), snow)
-        self.stamp(sh, ys[kind == 2], xs[kind == 2], tpl(["111", "..1"]), snow)
-        self.stamp(sh, ys[kind == 3], xs[kind == 3], tpl([".44", "44."]), snow)
-        # sand: wind ripples and grains
+        if snow.any():
+            t = self.n30[snow] + self.bayer[snow] * 0.3
+            sh[snow] = np.where(t > 0.3, 3, np.where(t < -0.42, 1, 2))
+            ys, xs, r = self.scatter(22, 24, 7, 0.6)
+            for k, tt in enumerate((["5"], ["6"], ["1111.", "...11"], ["..444", "444.."], ["1.", ".1"], [".4.", "454", ".4."], ["33333", ".33.."], ["111"])):
+                self.stamp(sh, ys[r % 8 == k], xs[r % 8 == k], tpl(tt), snow)
         sand = np.isin(gm, (DESERT, BEACH))
-        rip = np.sin((self.by + 5 * np.sin(self.bx / 23.0 + self.n30 * 2.4) + self.n30 * 14) * 2 * np.pi / 11.0)
-        s2 = np.full(sand.shape, 2, np.uint8)
-        s2[(rip > 0.86) & (self.n30 > -0.2)] = 3
-        s2[(rip < -0.93) & (self.n30 > 0.05)] = 1
-        sh[sand] = s2[sand]
-        ys, xs, rng = self.scatter(10, 13, 8, 0.5)
-        kind = rng.integers(0, 4, len(ys))
-        for k, tt in enumerate((["1"], ["4"], ["11"], ["34"])):
-            self.stamp(sh, ys[kind == k], xs[kind == k], tpl(tt), sand)
+        if sand.any():
+            rip = np.sin((self.by + 9 * np.sin(self.bx / 44.0 + self.n30 * 2.4) + self.n30 * 26) * 2 * np.pi / 19.0)
+            s2 = np.full(sand.shape, 2, np.uint8)
+            s2[(rip > 0.82) & (self.n30 > -0.25)] = 3
+            s2[(rip > 0.965) & (self.n30 > 0.1)] = 4
+            s2[(rip < -0.92) & (self.n30 > 0.0)] = 1
+            s2 = np.where((self.hash < 14), 1, np.where(self.hash > 984, 4, s2))
+            sh[sand] = s2[sand]
+            ys, xs, r = self.scatter(26, 28, 8, 0.5)
+            for k, tt in enumerate((["1"], [".4.", "443", ".1."], ["111", "..1"], ["344", ".33"], [".33", "1.."])):
+                self.stamp(sh, ys[r % 5 == k], xs[r % 5 == k], tpl(tt), sand)
         ash = gm == ASH
-        ys, xs, rng = self.scatter(12, 14, 9, 0.7)
-        kind = rng.integers(0, 6, len(ys))
-        for k, tt in enumerate((["1"], ["3.", "13"], ["11.", ".01", "..0"], ["33", "11"], ["0..", ".00"], ["5"])):
-            sel = kind == k if k != 5 else (kind == k) & (rng.random(len(ys)) < 0.35)
-            self.stamp(sh, ys[sel], xs[sel], tpl(tt), ash)
-        # darker, leaf-littered floor under the trees
-        wood = blur(up(w.top == B.TREE), 7) > 0.42
-        k = wood & (sh > 0) & ~sand & ~ash
-        sh[k] = np.maximum(0, sh[k].astype(int) - 1)
-        self.sh = sh
-        ids = np.zeros(32, np.uint16)
-        for m in (SPRING, SUMMER, AUTUMN, CENTRE, MARSH, SNOW, DESERT, ASH, BEACH):
+        if ash.any():
+            sh[ash] = np.where(self.hash < 25, 1, np.where(self.hash > 975, 3, sh))[ash]
+            ys, xs, r = self.scatter(20, 24, 9, 0.75)
+            for k, tt in enumerate((["11", ".1"], [".333.", "33321", "13211", ".111."], ["11....", ".011..", "...01.", "....10"], ["3333", "2211"], ["0...", ".00.", "...0", "...0"], ["5.", ".5"], ["33.", "431", ".1."])):
+                sel = (r % 7 == k) & ((k != 5) | (r % 3 == 0))
+                self.stamp(sh, ys[sel], xs[sel], tpl(tt), ash)
+        wood = blur(up(w.top == B.TREE), 14) + self.bayer * 0.1 > 0.42
+        k = wood & (sh > 0) & ~sand & ~ash & (sh < 5)
+        sh[k] -= 1
+        ids = np.zeros(32, np.int32)
+        for m in GREEN + (SNOW, DESERT, ASH, BEACH):
             ids[m] = self.C["g%d" % m]
         self.ids = ids
-        self.code = (ids[gm] * 16 + sh).astype(np.uint16)
+        self.code = (ids[gm] * 16 + sh).astype(np.int32)
+
+    def blades(self):
+        """Four strips of tall grass, 96 pixels wide and seamless."""
+        if not hasattr(Painter, "_strips"):
+            rng = np.random.default_rng(31)
+            out = []
+            for _ in range(4):
+                a = np.full((26, 96), 255, np.uint8)
+                order = list(range(34))
+                rng.shuffle(order)
+                for i in order:
+                    x0 = i * 96 / 34 + rng.uniform(-1, 1)
+                    hh = int(rng.integers(13, 25))
+                    lean = rng.uniform(-5, 5)
+                    for j in range(hh):
+                        t = j / hh
+                        x = x0 + lean * t ** 1.6
+                        y = 25 - j
+                        tone = 1 if t < 0.28 else 2 if t < 0.62 else 3 if t < 0.86 else 4
+                        a[y, int(x) % 96] = tone
+                        if t < 0.6:
+                            a[y, int(x + 1) % 96] = max(0, tone - 1)
+                out.append(a)
+            Painter._strips = out
+        return Painter._strips
 
     def tall_grass(self):
-        """Dense blades in rows, one row every 8 pixels, tips catching the wind."""
+        """Dense blades in rows, tips catching the wind."""
         w = self.w
-        m = self.smooth(w.top == GRASS, 3.2, 0.10)
-        tid = np.zeros(32, np.uint16)
-        for k in (SPRING, SUMMER, AUTUMN, CENTRE, MARSH, SNOW, DESERT, ASH, BEACH):
-            tid[k] = self.C["t%d" % k]
-        blade = ["...4....", "..34..4.", ".43.3.34", ".32.34.3", "32.4233.", "23.32323", "12312212", "11211121", "10110110"]
-        gm = self.gm
-        sh = np.full((PH, PW), 255, np.uint8)
-        sh[m] = 0
-        for row in range(0, PH // 8):
-            y0 = row * 8 - 1
-            off = (row % 2) * 4
-            for dy, r in enumerate(blade):
-                y = y0 + dy
-                if not 0 <= y < PH:
-                    continue
-                pat = np.array([255 if c == "." else int(c) for c in r], np.uint8)
-                line = np.tile(pat, PW // 8 + 1)[8 - off:8 - off + PW] if off else np.tile(pat, PW // 8)[:PW]
-                k = m[y] & (line != 255)
-                sh[y][k] = line[k]
-        ph = (((self.bx + self.by // 2) // 14) % FRAMES).astype(np.uint8)
-        tip = sh == 4
-        sh = np.where(tip, 4 + ph, sh)
-        k = sh != 255
-        self.code[k] = (tid[gm] * 16 + sh)[k]
+        m = self.smooth(w.top == GRASS, 8.6, 0.16)
         self.tall = m
+        if not m.any():
+            return
+        tid = np.zeros(32, np.int32)
+        for k in GREEN + (SNOW, DESERT, ASH, BEACH):
+            tid[k] = self.C["t%d" % k]
+        sh = np.full((self.h, self.wd), 255, np.uint8)
+        sh[m] = 0
+        strips = self.blades()
+        for row in range(self.Y0 // 11, (self.Y0 + self.h) // 11 + 3):
+            yb = row * 11 - self.Y0                     # ground line of this row
+            if not 0 <= yb < self.h:
+                continue
+            cols = m[yb]
+            if not cols.any():
+                continue
+            st = strips[row % 4]
+            xs = (self.bx[0] + (row * 37) % 96) % 96
+            for j in range(26):
+                y = yb - 25 + j
+                if 0 <= y < self.h:
+                    line = st[j][xs]
+                    k = cols & (line != 255)
+                    sh[y][k] = line[k]
+        ph = (((self.bx + self.by * 0.55 + self.n30 * 26).astype(np.int32) // 24) % FRAMES).astype(np.uint8)
+        sh = np.where(sh == 4, 4 + ph, sh)
+        k = sh != 255
+        self.code[k] = (tid[self.gm] * 16 + sh)[k]
 
     def flowers(self):
-        w = self.w
-        t = up(w.top == FLOWER)
-        ys, xs, rng = self.scatter(7, 8, 10, 0.62)
-        ok = t[ys, xs] & (ys > 2) & (xs > 2) & (ys < PH - 4) & (xs < PW - 4)
-        ys, xs = ys[ok], xs[ok]
-        col = ((xs // 40 + ys // 34) % 6 + (rng.random(len(xs)) < 0.25)) % 6
-        fid = np.zeros(32, np.uint16)
+        t = up(self.w.top == FLOWER)
+        if not t.any():
+            return
+        ys, xs, r = self.scatter(10, 11, 10, 0.72)
+        ok = t[ys, xs] & (ys > 4) & (xs > 4) & (ys < self.h - 12) & (xs < self.wd - 8)
+        ys, xs, r = ys[ok], xs[ok], r[ok]
+        col = (((xs + self.X0) // 80 + (ys + self.Y0) // 68) % 6 + (r % 4 == 0)) % 6
+        fid, sid = np.zeros(32, np.int32), np.zeros(32, np.int32)
         for k in (SPRING, SUMMER, AUTUMN, CENTRE):
-            fid[k] = self.C["fl%d" % k]
+            fid[k], sid[k] = self.C["fl%d" % k], self.C["fs%d" % k]
         gm = self.gm[ys, xs]
         ok = fid[gm] > 0
-        ys, xs, col, gm = ys[ok], xs[ok], col[ok], gm[ok]
-        b = fid[gm] * 16
-        g = self.ids[gm] * 16
-        for dy, dx in ((3, 0), (3, 1), (2, 1)):
-            self.code[ys + dy, xs + dx] = g + 0
-        # petals sway one pixel between the two halves of the animation
-        for dy, dx in ((0, 0), (1, -1), (1, 1), (2, 0)):
-            self.code[ys + dy, xs + dx] = b + col
-            self.code[ys + dy, xs + dx + 1] = np.where((dy == 1) & (dx == -1), self.code[ys + dy, xs + dx + 1], b + 6 + col)
-        self.code[ys + 1, xs] = b + 1
+        ys, xs, col, gm, r = ys[ok], xs[ok], col[ok], gm[ok], r[ok]
+        f, st = fid[gm] * 16, sid[gm] * 16
+        for dy, dx in ((4, 2), (5, 2), (6, 1), (7, 1), (6, 3), (5, 4)):              # stem and two leaves
+            self.code[ys + dy, xs + dx] = st + (6 if dx == 2 else 7)
+        for v, art in enumerate(FLOWERS):
+            q = r // 7 % len(FLOWERS) == v
+            y, x, c, ff, ss = ys[q], xs[q], col[q], f[q], st[q]
+            cells = {(a, b): k for a, b, k in art}
+            for (a, b), k in cells.items():                                          # the head sways one pixel to the right and back
+                if (a, b - 1) in cells and cells[a, b - 1] == k:
+                    self.code[y + a, x + b] = ss + (1 if k == 1 else c)
+                else:
+                    self.code[y + a, x + b] = ff + (1 if k == 1 else c)
+            for (a, b), k in cells.items():
+                if (a, b + 1) not in cells:
+                    self.code[y + a, x + b + 1] = ff + 6 + (1 if k == 1 else c)
 
-    def paved(self, tiles, name, pattern, sigma=2.6, amp=0.05, cond=None):
-        m = self.smooth(tiles, sigma, amp)
-        if cond is not None:
-            m &= cond
-        if not m.any():
-            return m
-        sh = pattern
-        edge, top, bot = self.rim(m)
-        in2 = self.rim(m & ~edge)[0]
-        s = np.where(edge, 0, np.where(in2, 4, sh)).astype(np.uint16)
-        self.code[m] = (self.C[name] * 16 + s)[m]
-        return m
-
-    def blocks(self, bw, bh, seed, round_=False):
-        """Staggered paving stones: joint dark, top-left light, stones vary in tone."""
-        row = self.by // bh
-        x = self.bx + (row % 2) * (bw // 2)
+    def blocks(self, bw, bh, seed, joint=1, wob=0.0):
+        """Staggered paving stones: dark joints, lit upper left edges, stones vary in tone."""
+        by, bx = self.by, self.bx
+        if wob:
+            by = by + (self.n8 * wob).astype(np.int32)
+            bx = bx + (self.noise(34, 6, 3) * wob).astype(np.int32)
+        row = by // bh
+        x = bx + (row % 2) * (bw // 2)
         col = x // bw
-        h = ((row * 7349 + col * 9151 + seed) * 2654435761 >> 7) % 100
-        s = np.where(h < 18, 5, np.where(h > 82, 3, 2)).astype(np.uint8)
-        fy, fx = self.by % bh, x % bw
-        s = np.where((fy == 1) | (fx == 1), np.where(s == 5, 2, np.minimum(4, s + 1)), s)
-        s = np.where((fy == 0) | (fx == 0), 1, s)
-        if round_:
-            s = np.where(((fy == 1) | (fy == bh - 1)) & ((fx == 1) | (fx == bw - 1)), 1, s)
-        return s
+        h = ((row * 7349 + col * 9151 + seed) * 48271 >> 5) % 100
+        s = np.where(h < 20, 5, np.where(h > 80, 3, 2)).astype(np.int8)
+        fy, fx = by % bh, x % bw
+        lit = (fy == joint) | (fx == joint)
+        dark = (fy == bh - 1) | (fx == bw - 1)
+        s = np.where(lit, np.where(s == 5, 2, np.minimum(4, s + 1)), np.where(dark, np.where(s == 3, 2, 5), s))
+        s = np.where(self.hash < 22, np.where(s == 5, 1, 5), np.where(self.hash > 985, 4, s))
+        corner = ((fy <= joint) | (fy >= bh - 1)) & ((fx <= joint) | (fx >= bw - 1))
+        return np.where((fy < joint) | (fx < joint) | corner, 1, s)
+
+    def paved(self, tiles, name, pattern, sigma=5.2, amp=0.05):
+        if not tiles.any():
+            return
+        m = self.smooth(tiles, sigma, amp)
+        s = pattern()
+        s = np.where(self.rim(m, 2), 0, np.where(self.rim(m, 4), 4, s))
+        self.put(self.C[name], s, m)
+
+    def fringe(self, m, seed, n=60):
+        """Blades of grass leaning over the edge of a path."""
+        e = self.rim(m, 1)
+        ys, xs = np.where(e)
+        h = ((ys + self.Y0) * 48611 + (xs + self.X0) * 22193 + seed) % 1009
+        k = h < n
+        ys, xs, h = ys[k], xs[k], h[k]
+        ok = np.isin(self.gm[ys, xs], GREEN) & (ys > 6) & (xs > 6) & (ys < self.h - 8) & (xs < self.wd - 8)
+        ys, xs, h = ys[ok], xs[ok], h[ok]
+        for v, t in enumerate((["3...3", ".3.3.", ".232.", "..1.."], ["..3.", "3.3.", ".32.", ".11."], [".4..", "..3.3", "3.33.", ".221."])):
+            q = h % 3 == v
+            for dy, dx, c in tpl(t):
+                y, x = ys[q] + dy - 2, xs[q] + dx - 2
+                self.code[y, x] = self.ids[self.gm[y, x]] * 16 + c
 
     def roads(self):
         w = self.w
-        m = self.smooth((w.mat == ROAD) | (w.top == BRIDGE) & w.road, 5.0, 0.13)
-        sh = np.full((PH, PW), 2, np.uint8)
-        t = self.n30 + self.bayer * 0.3
-        sh[t > 0.35] = 3
-        sh[t < -0.55] = 5
-        ys, xs, rng = self.scatter(9, 10, 12, 0.6)
-        kind = rng.integers(0, 6, len(ys))
-        for k, tt in enumerate((["1"], ["4"], ["55", ".1"], ["33", "3."], ["44", "11"], ["1.", ".5"])):
-            self.stamp(sh, ys[kind == k], xs[kind == k], tpl(tt))
-        edge, top, bot = self.rim(m)
-        e2, t2, b2 = self.rim(m & ~edge)
-        sh[e2] = 1
-        sh[t2] = 1
-        sh[edge] = 0
-        self.code[m] = (self.C["road"] * 16 + sh)[m]
+        m = self.smooth((w.mat == ROAD) | (w.top == BRIDGE) & w.road, 10.0, 0.13)
         self.road_px = m
-        self.paved(w.mat == STONE, "stone", self.blocks(12, 8, 1, True))
-        self.paved(w.mat == SLATE, "slate", self.blocks(16, 12, 2))
-        self.paved(w.mat == BRICK, "brick", self.blocks(10, 5, 3))
-        self.paved(w.mat == SANDSTONE, "sandstone", self.blocks(18, 11, 4), 4, 0.12)
-        d = np.hypot(self.bx - (B.R.SUNSTAGE[0] + 0.5) * A, (self.by - (B.R.SUNSTAGE[1] + 0.5) * A) * 1.35)
-        ring = (d < 8.6 * A) & (self.code // 16 == self.C["sandstone"])
-        k = (d // 11).astype(int)
-        f = d % 11
-        s = np.where(f < 1.6, 0, np.where(f < 3.2, 4, np.where(k % 2 == 0, 2, 3)))
-        s = np.where(d < 3.2 * A, np.where((np.abs(f - 5) < 1) & (d > 30), 5, 3), s)
-        self.code[ring] = (self.C["sandstone"] * 16 + s)[ring]
-        d = np.hypot(self.bx - (B.R.HARVEST[0] + 0.5) * A, (self.by - (B.R.HARVEST[1] + 0.5) * A) * 1.2)
-        k = (d < 2.4 * A) & (np.abs(d % 9 - 4) < 0.9) | (np.abs(d - 5.6 * A) < 1.2)
-        self.code[k] = self.C["stone"] * 16 + 1
+        if m.any():
+            sh = np.full((self.h, self.wd), 2, np.uint8)
+            t = self.n30 + self.bayer * 0.3
+            sh[t > 0.35] = 3
+            sh[t < -0.5] = 5
+            sh = np.where(self.hash < 18, 5, np.where(self.hash > 982, 4, sh)).astype(np.uint8)
+            ys, xs, r = self.scatter(15, 17, 12, 0.7)
+            for k, tt in enumerate((["1"], [".44.", "4432", ".11."], ["55..", ".551", "...1"], ["333", ".33"], ["44", "31"], ["1..", ".55"], [".443.", "44332", "43321", ".111."], ["5555"])):
+                self.stamp(sh, ys[r % 8 == k], xs[r % 8 == k], tpl(tt))
+            deep = blur(m, 5) + self.bayer * 0.16 < 0.80
+            sh[deep] = np.where(sh[deep] == 3, 2, np.where(sh[deep] == 2, 5, sh[deep]))
+            sh[self.rim(m, 3)] = 1
+            sh[self.rim(m, 1)] = 0
+            self.put(self.C["road"], sh, m)
+            self.fringe(m, 1)
+        self.paved(w.mat == STONE, "stone", lambda: self.blocks(24, 16, 1, 2, 1.6))
+        self.paved(w.mat == SLATE, "slate", lambda: self.blocks(32, 22, 2))
+        self.paved(w.mat == BRICK, "brick", lambda: self.blocks(20, 10, 3))
+        self.paved(w.mat == SANDSTONE, "sandstone", lambda: self.blocks(36, 22, 4, 1, 1.0), 8, 0.12)
+        R = B.R
+        cx, cy = (R.SUNSTAGE[0] + 0.5) * A, (R.SUNSTAGE[1] + 0.5) * A
+        if self.X0 - 400 < cx < self.X0 + self.wd + 400 and self.Y0 - 400 < cy < self.Y0 + self.h + 400:
+            d = np.hypot(self.bx - cx, (self.by - cy) * 1.35)
+            ring = (d < 8.6 * A) & (self.code // 16 == self.C["sandstone"])
+            k = (d // 22).astype(int)
+            f = d % 22
+            an = np.arctan2((self.by - cy) * 1.35, self.bx - cx)
+            seat = ((an * d / 30).astype(int) * 7 + k) % 5
+            s = np.where(f < 2, 0, np.where(f < 5, 4, np.where(f > 19, 1, np.where(k % 2 == 0, np.where(seat < 2, 5, 2), 3))))
+            s = np.where(d < 3.2 * A, np.where((np.abs(f - 10) < 1.4) & (d > 50), 5, np.where(self.hash < 30, 2, 3)), s)
+            self.put(self.C["sandstone"], s, ring)
+        cx, cy = (R.HARVEST[0] + 0.5) * A, (R.HARVEST[1] + 0.5) * A
+        if self.X0 - 300 < cx < self.X0 + self.wd + 300 and self.Y0 - 300 < cy < self.Y0 + self.h + 300:
+            d = np.hypot(self.bx - cx, (self.by - cy) * 1.2)
+            k = (d < 2.4 * A) & (np.abs(d % 18 - 8) < 1.4) | (np.abs(d - 5.6 * A) < 2.0)
+            self.code[k] = self.C["stone"] * 16 + 1
 
     def soil(self):
         w = self.w
-        m = self.smooth(w.mat == SOIL, 2.2, 0.05)
-        fy = self.by % 8
-        s = np.where(fy < 2, 0, np.where(fy == 2, 1, np.where(fy == 5, 4, np.where(fy == 4, 3, 2))))
-        s = np.where((self.bx * 7 + self.by * 13) % 23 == 0, 1, s)
-        s = np.broadcast_to(s, (PH, PW)).copy()
-        s[self.rim(m)[0]] = 0
-        self.code[m] = (self.C["soil"] * 16 + s)[m].astype(np.uint16)
+        if not (w.mat == SOIL).any():
+            return
+        m = self.smooth(w.mat == SOIL, 4.4, 0.05)
+        fy = self.by % 16
+        s = np.where(fy < 3, 0, np.where(fy < 5, 1, np.where((fy > 7) & (fy < 11), 4, np.where(fy < 13, 3, 2))))
+        s = np.where(self.hash < 60, np.maximum(0, s - 1), np.where(self.hash > 960, np.minimum(4, s + 1), s))
+        s[self.rim(m, 2)] = 0
+        self.put(self.C["soil"], s, m)
         ys, xs = np.where(w.top == CROP)
-        art = [["..55..", ".5445.", ".4334.", "..32..", ".2132.", "..11.."], [".5..5.", "545.54", ".4.44.", ".32.3.", ".2132.", "..10.."]]
+        c0 = self.C["crop"] * 16
         for y, x in zip(ys, xs):
             for j in range(2):
                 for i in range(2):
-                    a = art[(x + y + i + j) % 2]
-                    for dy, r in enumerate(a):
-                        for dx, c in enumerate(r):
-                            if c != ".":
-                                self.code[y * A + j * 8 + dy - 1, x * A + i * 8 + dx + 1] = self.C["crop"] * 16 + int(c)
+                    Y, X = y * A + j * 16 - 1, x * A + i * 16 + 2
+                    if 0 <= Y < self.h - 14 and X < self.wd - 14:
+                        for dy, dx, c in CROPS[(x + y + i + j) % 2]:
+                            self.code[Y + dy, X + dx] = c0 + c
 
     def water(self):
         w = self.w
         wet = w.mat == WATER
-        f = blur(up(wet), 4.6) + self.n8 * 0.10
+        if not wet.any():
+            self.water_px = np.zeros((self.h, self.wd), bool)
+            return
+        f = blur(up(wet), 9.2) + self.n8 * 0.10
         m = f > 0.5
-        crisp = up(np.isin(w.top, (BRIDGE,)) | w.street | (w.top == B.BUILD))
+        crisp = up((w.top == BRIDGE) | w.street | (w.top == B.BUILD))
         m &= ~(crisp & ~up(wet))
         self.water_px = m
-        d = ndi.distance_transform_edt(m)
-        depth = np.where(d > 46 + self.n30 * 16, 0, np.where(d > 17 + self.n30 * 6, 1, 2))
-        dith = (self.bayer > 0.2)
-        depth = np.where((d > 12) & (depth == 2) & dith & (d > 14 + self.n30 * 6), 1, depth)
-        ids = np.array([self.C["water0"], self.C["water1"], self.C["water2"]], np.uint16)
-        code = ids[depth] * 16
-        # shimmer: short dashes whose light runs along them
-        rng = np.random.default_rng(13)
-        ys, xs = np.mgrid[0:PH // 9, 0:PW // 26]
-        o = rng.integers(0, 26, ys.shape)
-        y0 = (ys * 9 + rng.integers(0, 9, ys.shape)).ravel()
-        x0 = (xs * 26 + o).ravel()
-        ln = rng.integers(5, 13, len(y0))
-        ph = rng.integers(0, 8, len(y0))
-        for i in range(13):
-            k = (i < ln) & (x0 + i < PW) & (y0 < PH)
-            yy, xx = y0[k], x0[k] + i
-            code[yy, xx] = ids[depth[yy, xx]] * 16 + 1 + (ph[k] + i // 2) % 8
-            k2 = k & (i > 1) & (i < ln - 3) & (y0 + 1 < PH)
-            yy, xx = y0[k2] + 1, x0[k2] + i
-            code[yy, xx] = ids[depth[yy, xx]] * 16 + 1 + (ph[k2] + i // 2 + 5) % 8
+        d = ndi.distance_transform_edt(m).astype(F)
+        depth = np.where(d > 92 + self.n30 * 32 + self.bayer * 16, 0, np.where(d > 34 + self.n30 * 12 + self.bayer * 12, 1, 2)).astype(np.uint8)
+        ids = np.array([self.C["water0"], self.C["water1"], self.C["water2"]], np.int32) * 16
+        code = ids[depth]
+        ys, xs, r = self.scatter(15, 46, 13)
+        ln, ph = 9 + r % 17, r // 17 % 8
+        for i in range(26):                      # dashes whose light runs along them
+            for row, a, b, q in ((0, 0, 0, 0), (1, 3, 5, 5), (2, 9, 12, 2)):
+                k = (i >= a) & (i < ln - b) & (xs + i < self.wd) & (ys + row < self.h)
+                yy, xx = ys[k] + row, xs[k] + i
+                code[yy, xx] = ids[depth[yy, xx]] + 1 + (ph[k] + i // 3 + q) % 8
         fo = self.C["foam"] * 16
-        code = np.where(d <= 1.5, fo, np.where(d <= 3, fo + 1, np.where(d <= 4.3, fo + 2, np.where(d <= 5.6, fo + 3, code))))
-        self.code[m] = code[m].astype(np.uint16)
+        wob = d + self.n8 * 1.5
+        code = np.where(d <= 2.2, fo, np.where(wob <= 5, fo + 1, np.where(wob <= 8, fo + 2, np.where(wob <= 11, fo + 3, code))))
+        self.code[m] = code[m]
         # the far bank shows a strip of earth above the water line
-        bank = np.zeros((PH, PW), np.uint8)
+        run = np.zeros((self.h, self.wd), np.uint8)
         land = ~m
-        run = np.zeros((PH, PW), np.uint8)
-        for k in range(1, 6):
+        for k in range(1, 11):
             run[k:] = np.where((run[k:] == 0) & m[k:] & land[:-k], k, run[k:])
         rock = self.rock_of()
-        up_beach = up(np.isin(self.under, (BEACH,)))
-        b = (run > 0) & ~up_beach
-        s = np.array([0, 4, 3, 2, 1, 0], np.uint8)[run]
-        s = np.where((self.bx * 5 + (self.by // 3) * 11) % 13 < 2, np.maximum(0, s.astype(int) - 1), s)
-        self.code[b] = (rock * 16 + s)[b].astype(np.uint16)
-        k = (run == 5) & ~up_beach
-        dn = np.roll(k, 1, 0)
+        beach = np.zeros_like(m)
+        beach[10:] = np.isin(self.gm[:-10], (BEACH,))
+        b = (run > 0) & ~beach
+        s = np.array([0, 5, 4, 4, 3, 3, 2, 2, 1, 1, 0], np.uint8)[run]
+        s = np.where((self.bx + (self.by // 5) * 11) % 23 < 3, np.maximum(0, s.astype(int) - 2), s)
+        self.put(rock, s, b)
+        k = (run == 10) & ~beach
+        dn = np.zeros_like(k)
+        dn[1:] = k[:-1]
+        dn[2:] |= k[:-2]
         self.code[dn & m] = fo
-        # wet sand
         near = ndi.distance_transform_edt(~m)
-        k = (self.gm == BEACH) & ~m & (near < 5.5 + self.n8 * 2)
+        k = (self.gm == BEACH) & ~m & (near < 11 + self.n8 * 4)
         self.code[k] = self.ids[BEACH] * 16 + 1
-        k &= near < 2
-        self.code[k] = self.ids[BEACH] * 16 + 0
-        # waterfalls where a brook meets a cliff
-        fall = up((w.top == FACE) & (w.mat == WATER))
-        self.code[fall] = (self.C["fall"] * 16 + ((self.by // 2 + (self.bx * 5 // 3) % 5) % 8))[fall].astype(np.uint16)
+        self.code[k & (near < 4)] = self.ids[BEACH] * 16
 
     def rock_of(self):
-        t = np.zeros(32, np.uint16)
-        for m in range(32):
-            t[m] = self.C["rock_brown"]
-        t[SNOW] = self.C["rock_grey"]
-        t[DESERT] = self.C["rock_sand"]
-        t[ASH] = self.C["rock_ash"]
-        t[AUTUMN] = self.C["rock_rust"]
-        t[BEACH] = self.C["rock_brown"]
-        return t[up(self.under)]
+        t = np.full(32, self.C["rock_brown"], np.int32)
+        t[SNOW], t[DESERT], t[ASH], t[AUTUMN] = self.C["rock_grey"], self.C["rock_sand"], self.C["rock_ash"], self.C["rock_rust"]
+        return t[up(self.w.under)]
 
     def special(self):
         w = self.w
-        m = self.smooth(w.mat == LAVA, 4.5, 0.12)
-        d = ndi.distance_transform_edt(m)
-        flow = self.n8 * 3.2 + self.n30 * 6 + self.by / 9.0
-        s = (np.floor(flow) % 8).astype(np.uint8)
-        s = np.where(d < 1.6, 9, np.where(d < 3.2, 8, s))
-        self.code[m] = (self.C["lava"] * 16 + s)[m]
-        self.lava_px = m
-        m = self.smooth(w.mat == POOL, 3.6, 0.06)
-        d = ndi.distance_transform_edt(m)
-        h = (self.bx // 5 * 31 + self.by // 3 * 17) % 11
-        s = np.where(h == 0, 2, np.where(h == 5, 3, 1))
-        s = np.where(d < 2, 0, s)
-        self.code[m] = (self.C["pool"] * 16 + s)[m]
-        o = ndi.binary_dilation(m, iterations=5) & ~m
-        d2 = ndi.distance_transform_edt(~m)
-        peb = ((self.bx // 6 * 13 + self.by // 5 * 29) % 5)
-        s = np.where((self.bx % 6 == 0) | (self.by % 5 == 0), 1, np.where(peb < 2, 4, 3))
-        s = np.where(d2 > 4.1, 0, s)
-        self.code[o] = (self.C["rock_grey"] * 16 + s)[o].astype(np.uint16)
+        self.lava_px = np.zeros((self.h, self.wd), bool)
+        if (w.mat == LAVA).any():
+            m = self.smooth(w.mat == LAVA, 9, 0.12)
+            d = ndi.distance_transform_edt(m)
+            flow = self.n8 * 2.6 + self.n30 * 6 + self.by / 18.0
+            s = (np.floor(flow) % 8).astype(np.uint8)
+            s = np.where(d < 3, 9, np.where(d < 6, 8, s))
+            self.put(self.C["lava"], s, m)
+            self.lava_px = m
+        if (w.mat == POOL).any():
+            m = self.smooth(w.mat == POOL, 7.2, 0.06)
+            d = ndi.distance_transform_edt(m)
+            h = (self.bx // 9 * 31 + self.by // 4 * 17) % 13
+            s = np.where(h == 0, 2, np.where(h == 5, 3, 1))
+            self.put(self.C["pool"], np.where(d < 4, 0, s), m)
+            d2 = ndi.distance_transform_edt(~m)
+            o = (d2 > 0) & (d2 < 11)
+            peb = ((self.bx // 12 * 13 + self.by // 10 * 29) % 5)
+            s = np.where((self.bx % 12 < 1) | (self.by % 10 < 1), 0, np.where((self.bx % 12 < 3) | (self.by % 10 < 3), 5, np.where(peb < 2, 4, 3)))
+            self.put(self.C["rock_grey"], np.where(d2 > 9, 0, s), o)
 
-    def cliffs(self):
-        """South faces of terraces and sea cliffs, plus the rims on the other sides."""
-        w = self.w
-        face = (w.top == FACE) & (w.mat != WATER)
-        sea = w.cliff_coast & (w.top != BRIDGE) & (w.mat == WATER)
-        allf = face | sea
-        px = up(allf)
-        # rounded ends
-        px &= blur(px, 2.2) > 0.36
-        self.face_px = px
-        rock = self.rock_of()
-        # offset below the top edge and above the foot
-        v = np.zeros((PH, PW), np.int16)
-        run = np.zeros(PW, np.int16)
-        for y in range(PH):
+    @staticmethod
+    def runs(px):
+        """Distance below the upper end of every vertical run."""
+        v = np.zeros(px.shape, np.int32)
+        run = np.zeros(px.shape[1], np.int32)
+        for y in range(px.shape[0]):
             run = np.where(px[y], run + 1, 0)
             v[y] = run
-        foot = np.zeros((PH, PW), np.int16)
-        run = np.zeros(PW, np.int16)
-        for y in range(PH - 1, -1, -1):
-            run = np.where(px[y], run + 1, 0)
-            foot[y] = run
-        rng = np.random.default_rng(21)
-        colw = rng.integers(0, 6, PW + 8)
-        jit = np.repeat(rng.integers(-1, 2, PW // 5 + 2), 5)[:PW]
-        c2 = (self.bx + jit[None, :] * (v // 5)) // 4
-        tone = ((c2 * 7349 ^ (v // 9) * 911) % 7)
-        s = np.array([2, 3, 2, 1, 3, 4, 2], np.uint8)[np.clip(tone, 0, 6)]
-        crack = ((self.bx + jit[None, :] * (v // 4)) % 9 == 0) | ((v % 9 == 0) & ((c2 * 31 + v // 9) % 3 == 0))
-        s = np.where(crack, np.maximum(0, s.astype(int) - 2), s)
-        s = np.where(v <= 2, 5, np.where(v == 3, 1, s))
-        s = np.where(foot <= 2, 0, np.where(foot <= 4, np.minimum(s, 1), s))
-        self.code[px] = (rock * 16 + s)[px].astype(np.uint16)
-        # grass hangs over the top edge
-        top = (v == 1)
-        ys, xs = np.where(top)
-        ln = (rng.integers(0, 4, PW)[xs] + rng.integers(0, 2, len(xs)))
-        gsrc = self.gm
-        for k in range(0, 5):
-            sel = (k < ln + 1) & (ys + k < PH)
+        return v
+
+    def rock_tex(self, sx=1.0, sy=1.0):
+        t = hd.TEX["rock"]
+        return t[(self.by * sy).astype(np.int32) % hd.T, (self.bx * sx).astype(np.int32) % hd.T]
+
+    @staticmethod
+    def shift(a, dy, dx):
+        """a moved by (dy, dx), zero outside."""
+        o = np.zeros_like(a)
+        h, wd = a.shape
+        o[max(0, dy):h + min(0, dy), max(0, dx):wd + min(0, dx)] = a[max(0, -dy):h + min(0, -dy), max(0, -dx):wd + min(0, -dx)]
+        return o
+
+    def skirt(self, m, high, side=0.26):
+        """The wall below the edge of m: how far down it each pixel is (0 = none) and which way it faces."""
+        k = np.zeros(m.shape, np.int16)
+        face = np.zeros(m.shape, np.int8)
+        for i in range(1, high + 1):
+            for s, f in ((0, 0), (-1, -1), (1, 1)):
+                d = int(round(side * i))
+                if s and not d:
+                    continue
+                q = self.shift(m, i, s * d) & ~m & (k == 0)
+                k[q] = i
+                face[q] = f
+        return k, face
+
+    def cliffs(self):
+        """Terraces: smooth outlines with a wall below them; sea cliffs; stairs."""
+        w = self.w
+        st_t = w.top == STAIRS
+        coast = w.cliff_coast & (w.top != BRIDGE)
+        rock = self.rock_of()
+        wall = np.zeros((self.h, self.wd), np.int16)        # position on the wall
+        high = np.ones((self.h, self.wd), np.int16)
+        side = np.zeros((self.h, self.wd), np.int8)
+        tops = []
+        D = 30
+        extra = None
+        for lv in range(int(w.hgt.max()), 1, -1):
+            t = w.hgt >= lv
+            if not t.any():
+                continue
+            m = self.smooth(t, 9.5, 0.16)
+            if extra is not None:
+                m |= extra
+            k, f = self.skirt(m, D)
+            q = k > 0
+            wall[q], side[q], high[q] = k[q], f[q], D
+            extra = m | q
+            tops.append((m, k, f))
+        if coast.any():                                    # the land stands high above the sea
+            near = blur(up(ndi.binary_dilation(coast)), 8) > 0.5
+            k, f = self.skirt(~self.water_px, 26, 0.12)
+            q = (k > 0) & near & self.water_px & (wall == 0)
+            wall[q], side[q], high[q] = k[q], f[q], 26
+            sea_wall = q
+        else:
+            sea_wall = np.zeros_like(self.water_px)
+        px = wall > 0
+        if not px.any() and not st_t.any():
+            return
+        v = wall / high
+        t = 2.6 + self.rock_tex(1.0, 0.8) * 0.9 + 1.1 * (0.5 - v) + self.n30 * 0.4
+        t = np.where(side < 0, t + 0.5, np.where(side > 0, t - 0.95, t))
+        s = np.clip(np.rint(t), 0, 4).astype(np.int32)
+        s = np.where(wall <= 2, 5, np.where(wall == 3, 1, s))
+        s = np.where((side > 0) & (wall <= 2), 4, s)
+        ends = px & ~self.shift(px, -1, 0) & ~self.shift(px, -2, 0)
+        for i in range(1, 6):                              # rubble line at the foot
+            e = self.shift(ends, -i, 0) & px
+            s = np.where(e, np.minimum(s, 1), s)
+        s = np.where(ends | (px & ~self.shift(px, -1, 0)), 0, s)
+        s = np.where(px & ~self.shift(px, 0, 1) & (wall > 3), 0, np.where(px & ~self.shift(px, 0, -1) & (wall > 3), 0, s))
+        self.put(rock, s, px)
+        # a river falls over the edge where the terrace carries water
+        falls = (w.top == FACE) & (w.mat == WATER)
+        if falls.any():
+            above = np.zeros_like(falls)
+            above[1:] = (w.mat[:-1] == WATER)
+            falls &= above
+            fall = up(ndi.binary_dilation(falls, np.ones((3, 1)))) & px & self.water_px & ~sea_wall
+            if fall.any():
+                wide = self.smooth(falls, 5, 0.0)
+                fall &= self.shift(wide, 0, 0) | self.shift(wide, -8, 0) | self.shift(wide, 8, 0)
+                self.put(self.C["fall"], (self.by // 4 + (self.bx * 3 // 5) % 7 + self.bx // 11) % 8, fall)
+                foam = np.zeros_like(fall)
+                for i in range(1, 9):
+                    foam |= self.shift(fall, i, 0)
+                foam &= ~fall & self.water_px & ~px
+                self.code[foam & (self.hash < 700)] = self.C["foam"] * 16 + 1
+        hang = px & (wall == 1) & (side == 0)
+        ys, xs = np.where(hang)
+        hh = ((xs + self.X0) * 7919 + (xs + self.X0) // 3 * 104729) % 97
+        ln = 2 + hh % 7 + (hh % 5 == 0) * 3
+        for k in range(0, 13):                             # grass hangs over the edge
+            sel = (k <= ln) & (ys + k < self.h)
             y, x = ys[sel] + k, xs[sel]
-            m = gsrc[np.maximum(0, ys[sel] - 2), x]
-            ok = np.isin(m, (SPRING, SUMMER, AUTUMN, CENTRE, MARSH, SNOW))
+            m = self.gm[np.maximum(0, ys[sel] - 4), x]
+            ok = np.isin(m, GREEN + (SNOW,)) & px[y, x]
             y, x, m, l2 = y[ok], x[ok], m[ok], ln[sel][ok]
-            self.code[y, x] = self.ids[m] * 16 + np.where(k == l2, 0, np.where(k == 0, 3, 1))
-        # foam at the foot of sea cliffs
-        seaf = up(sea)
-        k = np.zeros((PH, PW), bool)
-        k[1:] = seaf[:-1] & px[:-1] & ~px[1:]
-        k &= self.water_px | up(w.sea)
+            self.code[y, x] = self.ids[m] * 16 + np.where(k >= l2 - 1, 0, np.where(k < 2, 3, np.where((x + self.X0) % 3 == 0, 2, 1)))
         fo = self.C["foam"] * 16
-        ys, xs = np.where(k)
-        for j, c in enumerate((fo, fo + 1, fo + 2, fo + 3)):
-            ok = ys + j < PH
-            self.code[ys[ok] + j, xs[ok]] = c
-        # rims: a light line inside, a dark line outside where the ground drops to the north, east or west
-        hg = up(w.hgt.astype(np.int16))
-        solidface = px
-        for dy, dx in ((-1, 0), (0, 1), (0, -1)):
-            nb = np.roll(np.roll(hg, -dy, 0), -dx, 1)
-            drop = (hg > nb) & ~solidface & ~self.water_px
-            nf = np.roll(np.roll(px, -dy, 0), -dx, 1)
-            drop &= ~nf
-            drop &= ~up(w.top == STAIRS)
-            for k, c in ((0, 1), (1, 4), (2, 3)):
-                q = np.roll(np.roll(drop, dy * k * -1, 0), dx * k * -1, 1) if k else drop
-                q = q & (hg > 1) & ~solidface
-                self.code[q] = (rock * 16 + c)[q].astype(np.uint16)
-            out = np.roll(np.roll(drop, dy, 0), dx, 1) & ~solidface
-            self.code[out] = (rock * 16)[out].astype(np.uint16)
-            if dx == 1:
-                for k in range(2, 6):
-                    self.shadow |= np.roll(drop, k, 1) & (np.roll(hg, k, 1) > hg)
-        # stairs
-        st = up(w.top == STAIRS)
-        fy = self.by % 4
-        s = np.where(fy == 0, 4, np.where(fy == 1, 3, np.where(fy == 2, 2, 0)))
-        s = np.broadcast_to(s, (PH, PW)).copy()
-        l = np.roll(st, 1, 1)
-        r = np.roll(st, -1, 1)
-        s[st & (~l | ~r)] = 1
-        self.code[st] = (rock * 16 + s)[st].astype(np.uint16)
-        # shadow at the foot of the faces
-        below = np.zeros((PH, PW), bool)
-        for k in range(1, 6):
-            below[k:] |= px[:-k] & ~px[k:]
-        self.shadow |= below & ~self.water_px & ~st
+        ys, xs = np.where(self.shift(sea_wall, 1, 0) & ~px & self.water_px)
+        for j, c in enumerate((fo, fo, fo + 1, fo + 1, fo + 2, fo + 2, fo + 3, fo + 3)):
+            ok = ys + j < self.h
+            y, x = ys[ok] + j, xs[ok]
+            q = self.water_px[y, x] & ~px[y, x]
+            self.code[y[q], x[q]] = c
+        # the edge of the terrace itself: a stony rim behind and at the sides
+        for m, k, f in tops:
+            m2 = m & ~px & ~self.water_px
+            open_n = m2 & ~self.shift(m, 1, 0)
+            for j, c in enumerate((0, 5, 4, 2)):
+                self.put(rock, c, self.shift(open_n, j, 0) & m2)
+            for dx, cs in ((1, (0, 5, 4)), (-1, (0, 4, 1))):
+                e = m2 & ~self.shift(m, 0, dx)
+                for j, c in enumerate(cs):
+                    self.put(rock, c, self.shift(e, 0, dx * j) & m2)
+        # stairs replace the wall
+        if st_t.any():
+            stair = up(st_t)
+            zone_ = stair.copy()
+            for i in range(1, 15):
+                zone_ |= (self.shift(stair, i, 0) | self.shift(stair, -i, 0)) & px
+            fy = self.by % 8
+            s = np.where(fy < 1, 5, np.where(fy < 4, 4, np.where(fy < 5, 3, np.where(fy < 7, 1, 0))))
+            s = np.where(self.hash < 40, np.maximum(0, s - 1), s)
+            l, r = ~self.shift(zone_, 0, 5), ~self.shift(zone_, 0, -5)
+            s = np.where(l | r, np.where(self.shift(zone_, 0, 2) & self.shift(zone_, 0, -2), 4, 1), s)
+            self.put(rock, s, zone_)
+            px = px & ~zone_
+        below = np.zeros_like(px)
+        for k in range(1, 11):
+            below |= self.shift(px, k, 0)
+        for k in range(1, 9):
+            below |= self.shift(px & (side > 0), 0, k)
+        self.shadow |= below & ~px & ~self.water_px & ~up(st_t)
+        self.wall_px = px
 
     def bridges(self):
         w = self.w
         br = w.top == BRIDGE
-        b = up(br)
-        l, r = up(np.roll(br, 1, 1)), up(np.roll(br, -1, 1))
-        wetv = up(np.roll(w.mat == WATER, 1, 0) | np.roll(w.mat == WATER, -1, 0))
-        # planks run across the walking direction
         lab, n = ndi.label(br)
         for i, sl in enumerate(ndi.find_objects(lab)):
             m = lab[sl] == i + 1
@@ -680,28 +865,29 @@ class Painter:
             horiz = ww >= hh
             ps = np.s_[sl[0].start * A:sl[0].stop * A, sl[1].start * A:sl[1].stop * A]
             pm = up(m)
-            yy, xx = np.mgrid[0:hh * A, 0:ww * A]
-            t = xx if horiz else yy
-            o = yy if horiz else xx
-            q = t // 5
-            s = np.where(t % 5 == 0, 1, np.where((q * 37) % 5 == 0, 4, np.where((q * 37) % 5 == 1, 2, 3)))
-            s = np.where((o * 7 + q * 13) % 29 == 0, 1, s)
-            e = ~ndi.binary_erosion(np.pad(pm, 1), iterations=1)[1:-1, 1:-1] & pm
-            e2 = ~ndi.binary_erosion(np.pad(pm, 3), iterations=3)[3:-3, 3:-3] & pm
-            s = np.where(e2, 5, s)
-            s = np.where(e, 0, s)
+            yy, xx = self.by[ps[0]] + 0 * self.bx[:, ps[1]], self.bx[:, ps[1]] + 0 * self.by[ps[0]]
+            t, o = (xx, yy) if horiz else (yy, xx)
+            q = t // 10
+            s = np.where(t % 10 < 1, 0, np.where(t % 10 == 1, 4, np.where((q * 37) % 5 == 1, 2, 3)))
+            grain = ((o // 13 + q * 5) % 4 == 0) & (t % 10 == 4 + q % 4)
+            s = np.where(grain, np.maximum(1, s - 1), s)
+            s = np.where(((o % 32 == 6) | (o % 32 == 26)) & (np.abs(t % 10 - 5) < 1), 1, s)
+            e6 = ~ndi.binary_erosion(np.pad(pm, 6), iterations=6)[6:-6, 6:-6] & pm
+            e4 = ~ndi.binary_erosion(np.pad(pm, 4), iterations=4)[4:-4, 4:-4] & pm
+            e1 = ~ndi.binary_erosion(np.pad(pm, 1), iterations=1)[1:-1, 1:-1] & pm
+            s = np.where(e6, 1, s)
+            s = np.where(e4, np.where((t // 24) % 2 == 0, 5, 4), s)
+            s = np.where(e1, 0, s)
             c = self.code[ps]
             c[pm] = (self.C["plank"] * 16 + s)[pm]
-            # posts and shadow on the water
-            sh = np.zeros_like(pm)
-            y0, x0 = ps[0].stop, ps[1].start
-            dn = np.roll(np.pad(pm, ((0, 6), (0, 0))), 5, 0)
-            tgt = self.shadow[ps[0].start:ps[0].stop + 6, ps[1]]
-            tgt |= dn[:tgt.shape[0]] & ~np.pad(pm, ((0, 6), (0, 0)))[:tgt.shape[0]]
+            tgt = self.shadow[ps[0].start:ps[0].stop + 12, ps[1]]
+            pad = np.pad(pm, ((0, 12), (0, 0)))
+            dn = np.zeros_like(pad)
+            dn[10:] = pad[:-10]
+            tgt |= (dn & ~pad)[:tgt.shape[0]]
 
     def shadows(self):
-        """Soft ground shadows of buildings (light comes from the upper left)."""
-        w = self.w
+        """Ground shadows of buildings (light comes from the upper left)."""
         R = B.R
         rects = []
         for key, p in R.PLACES.items():
@@ -709,201 +895,227 @@ class Painter:
             rects += [(ox + b[0], oy + b[1]) + R.SIZES[b[2]] for b in p["b"] if b[2] not in ("bigtent",)]
         rects += [(v[1], v[2]) + R.SIZES[v[0]] for k, v in R.LONE.items() if v[0] not in ("shipwreck",)]
         for x, y, bw, bh in rects:
-            X, Y = x * A, y * A
-            for k in range(0, bh * A - 4):
-                xs = (x + bw) * A
-                ln = min(9, 2 + k // 3)
-                self.shadow[Y + 6 + k, xs:xs + ln] = True
-            self.shadow[(y + bh) * A:(y + bh) * A + 3, X + 1:X + bw * A + 6] = True
+            X, Y = x * A - self.X0, y * A - self.Y0
+            if X > self.wd + 64 or Y > self.h + 64 or X + bw * A < -64 or Y + bh * A < -64:
+                continue
+
+            def fill(y0, y1, x0, x1):
+                self.shadow[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = True
+            for k in range(0, bh * A - 8):
+                fill(Y + 12 + k, Y + 13 + k, X + bw * A, X + bw * A + min(20, 4 + k // 3))
+            fill(Y + bh * A, Y + bh * A + 6, X + 2, X + bw * A + 12)
 
     # -- mountains -----------------------------------------------------------
-    def peak_tpl(self, w, h, seed, snow=True, crater=False):
-        """One mountain: lit left flank, dark right flank, snow cap with a ragged lower edge."""
-        rng = np.random.default_rng(seed)
-        out = np.full((h, w), 255, np.uint8)
-        apex = w * rng.uniform(0.44, 0.54)
-        ridge = apex
-        jl = jr = 0.0
-        cap = h * rng.uniform(0.46, 0.6)
-        zig = np.repeat(rng.integers(-7, 8, w // 4 + 2), 4)[:w]
-        tex = rng.integers(0, 100, (h // 3 + 2, w // 3 + 2))
+    def relief(self, hgt, tone, top_only, base):
+        """Seen from the south and above: every point moves up by its height; nearer rows cover farther ones."""
+        h, wd = hgt.shape
+        out = np.full((h, wd), -1, np.int32)
+        depth = np.full((h, wd), -1, np.int32)
+        cols = np.arange(wd)
+        ty = np.arange(h)[:, None] - np.rint(hgt).astype(np.int32)
         for y in range(h):
-            t = (y + 1) / h
-            prof = t ** 0.92
-            jl = 0.8 * jl + rng.uniform(-1.3, 1.3)
-            jr = 0.8 * jr + rng.uniform(-1.3, 1.3)
-            x0 = int(max(0, apex - apex * prof + jl))
-            x1 = int(min(w - 1, apex + (w - 1 - apex) * prof + jr))
-            ridge += rng.uniform(-1.2, 1.7)
-            ridge = min(max(ridge, x0 + 2), x1 - 1)
-            for x in range(x0, x1 + 1):
-                left = x < ridge
-                d = tex[y // 3][(x + y // 2) // 3 % tex.shape[1]]
-                if left:
-                    s = 3 if d < 62 else (2 if d < 88 else 4)
-                    if (x - y // 2) % 13 == 0:
-                        s = 2
-                else:
-                    s = 1 if d < 66 else (0 if d < 84 else 2)
-                    if (x + y // 2) % 11 == 0:
-                        s = 0
-                if snow and y < cap + zig[x] * (0.35 + 0.65 * t):
-                    s = (5 if d < 80 else 4) if left else (3 if d < 70 else 2)
-                out[y, x] = s
-            out[y, x0] = 6
-            out[y, x1] = 6
-        for x in range(w):
-            col = np.where(out[:, x] != 255)[0]
-            if len(col):
-                out[col[0], x] = 6
-        return out
+            on = top_only[y]
+            if not on.any():
+                continue
+            c = cols[on]
+            a = ty[y, c]
+            b = ty[y + 1, c] if y + 1 < h else a + 1
+            n = np.clip(b - a, 1, 40)
+            for k in range(int(n.max())):
+                q = k < n
+                yy = a[q] + k
+                ok = (yy >= 0) & (yy < h)
+                out[yy[ok], c[q][ok]] = tone[y, c[q][ok]]
+                depth[yy[ok], c[q][ok]] = y
+        return out, depth
 
     def mountains(self):
         w = self.w
         P = (w.top == PEAK) & ~w.cone
-        base = self.C["snowrock"] * 16
-        fill = up(P)
-        # rough rock between the peaks
-        t = ((self.bx // 5 * 7919 ^ self.by // 4 * 7349) % 9)
-        s = np.where(t < 2, 1, np.where(t > 6, 3, 2))
-        s = np.where(self.n30 > 0.1, np.minimum(5, s + 2), s)
-        self.code[fill] = (base + s)[fill].astype(np.uint16)
-        tpls = []
-        rng = np.random.default_rng(77)
-        for i in range(10):
-            ww = int(rng.integers(4, 8))
-            hh = int(rng.integers(max(3, ww - 1), ww + 2))
-            tpls.append((ww, hh, self.peak_tpl(ww * A, hh * A, 700 + i)))
-        spots = []
-        for y in range(H):
-            for x in range(-2, W):
-                h = (x * 73856093 ^ y * 19349663) % 1000
-                if h < 190:
-                    tw, th, tp = tpls[(x * 31 + y * 17) % len(tpls)]
-                    x1, y1 = x + tw, y - th + 1
-                    if x < 0 or x1 > W or y1 < 0:
-                        continue
-                    reg = P[y1:y + 1, x:x1]
-                    if reg.mean() > 0.93 and P[y, x:x1].all() and P[max(0, y1 - 1), x + 1:x1 - 1].all():
-                        spots.append((y, x, tw, th, tp))
-        spots.sort(key=lambda q: q[0])
-        for y, x, tw, th, tp in spots:
-            px = np.s_[(y - th + 1) * A:(y + 1) * A, x * A:(x + tw) * A]
-            k = tp != 255
-            c = self.code[px]
-            c[k] = base + tp[k]
-        self.peaks = len(spots)
-        # foot of the range: snow drifts up against the rock
-        e = self.rim(fill)[2]
-        for k in range(1, 5):
-            self.shadow |= np.roll(e, k, 0) & ~fill
+        if P.any():
+            fill = (blur(up(P), 19) + self.n8 * 0.20 + self.noise(34, 6, 3) * 0.10 > 0.5) & (blur(up(P), 5) > 0.12)
+            d = ndi.distance_transform_edt(fill).astype(F)
+            n1 = self.noise(150, 5, 2)
+            n2 = self.noise(68, 2, 3)
+            n3 = self.noise(34, 6, 3)
+            ridge = 1 - np.abs(n1) * 1.7
+            ridge2 = 1 - np.abs(n2 + n3 * 0.35) * 1.5
+            hh = np.minimum(d, 190) ** 0.86 * (0.52 + 0.55 * np.clip(ridge, -0.4, 1) + 0.24 * np.clip(ridge2, -0.5, 1))
+            hh = np.minimum(np.maximum(hh + n3 * np.minimum(d, 40) * 0.10, 0), d * 0.95 + 4)
+            hh = ndi.gaussian_filter(hh, 1.2)
+            gy, gx = np.gradient(hh)
+            nz = 1.0
+            nn = np.sqrt(gx * gx + gy * gy + nz)
+            light = (gx * 0.62 + gy * 0.50 + 0.62) / nn         # light from the upper left
+            t = 2.5 + (light - 0.55) * 4.2 + self.bayer * 0.5 + n3 * 0.5
+            steep = np.sqrt(gx * gx + gy * gy)
+            snow = hh + n3 * 26 - steep * 14 > 52
+            tone = np.where(snow, np.clip(np.rint(4.4 + (light - 0.5) * 3.2), 2, 5), np.clip(np.rint(t), 0, 3)).astype(np.int32)
+            crack = (self.rock_tex(0.9, 0.7) < -1.2) & ~snow
+            tone = np.where(crack, np.maximum(0, tone - 1), tone)
+            out, depth = self.relief(hh, tone, fill, None)
+            k = out >= 0
+            base = self.C["snowrock"] * 16
+            self.code[fill & ~k] = base + 1
+            self.code[k] = base + out[k]
+            jump = np.zeros_like(k)                            # contour where a ridge stands in front of another
+            jump[1:] = (depth[1:] - depth[:-1] > 9) & k[1:]
+            jump |= k & ~np.roll(k, 1, 0) | k & ~np.roll(k, 1, 1) | k & ~np.roll(k, -1, 1)
+            self.code[jump] = base + 6
+            e = fill.copy()
+            for s in range(1, 8):
+                self.shadow[s:] |= e[:-s] & ~fill[s:]
         self.volcano()
 
     def volcano(self):
         w = self.w
-        cone = w.cone
-        if not cone.any():
+        if not w.cone.any():
             return
         (vx, vy), _ = B.R.VOLCANO
-        cx, base_y = (vx + 0.5) * A, 0
-        ys, xs = np.where(cone)
-        y1 = (ys.max() + 1) * A
-        x0, x1 = xs.min() * A, (xs.max() + 1) * A
-        top_y = (vy - 11.5) * A
-        fill = up(cone)
-        rng = np.random.default_rng(88)
-        px = self.bx - cx
-        t = np.clip((self.by - top_y) / (y1 - top_y), 0, 1)
-        half = (0.24 + 0.80 * t ** 0.85) * (x1 - x0) / 2
-        jag = np.repeat(rng.integers(-4, 5, PH // 4 + 1), 4)[:PH][:, None]
-        body = (np.abs(px + jag * 0.6) < half) & (self.by >= top_y) & (self.by < y1 - np.abs(px) * 0.10)
-        rock = self.C["rock_ash"] * 16
-        u = px / np.maximum(half, 1)
-        rid = np.sin(u * 9 + self.n8 * 1.2 + t * 2.0)
-        s = np.where(u < -0.35, 4, np.where(u < 0.15, 3, np.where(u < 0.6, 2, 1)))
-        s = np.where(rid > 0.72, np.minimum(5, s + 1), np.where(rid < -0.72, np.maximum(0, s - 1), s))
-        s = np.where(((self.bx // 3 + self.by // 2 * 3) * 7919 % 17) == 0, np.maximum(0, s - 1), s)
-        full = body | fill
-        self.code[full] = (rock + s)[full].astype(np.uint16)
-        e = self.rim(full)[0]
-        self.code[e] = rock
-        # crater with glowing lava, and streams down the flanks
-        rx, ry = 0.24 * (x1 - x0) / 2, 11
-        q = (px / rx) ** 2 + ((self.by - top_y - 5) / ry) ** 2
-        lav = self.C["lava"] * 16
-        flow = (np.floor(self.by / 6.0 + self.n8 * 2) % 8).astype(np.uint16)
-        self.code[q < 1.25] = rock + 5
-        self.code[q < 1.0] = rock + 0
-        self.code[q < 0.72] = (lav + flow)[q < 0.72]
-        for off, amp, ph, wd in ((-0.05, 14, 0.0, 6.0), (0.35, 22, 1.4, 5.0), (-0.45, 18, 2.6, 4.0)):
-            line = px - (off * half + np.sin(t * 7 + ph) * amp * t)
-            m = (np.abs(line) < wd * (0.7 + 0.6 * t)) & (self.by > top_y + 6) & body & (t < (0.96, 0.8, 0.62)[int(ph)] if ph < 3 else True)
-            self.code[m] = (lav + flow)[m]
-            e = (np.abs(line) < wd * (0.7 + 0.6 * t) + 1.6) & ~m & body & (self.by > top_y + 8) & (t < 0.97)
-            self.code[e & (self.code // 16 != self.C["lava"])] = lav + 8
-        self.cone_box = (x0, int(top_y), x1, y1)
+        cx, cy = (vx + 0.5) * A - self.X0, (vy + 0.5) * A - self.Y0
+        fill = (blur(up(w.cone), 24) + self.n8 * 0.14 > 0.5) & (blur(up(w.cone), 6) > 0.1)
+        px, py = self.bx - self.X0 - cx, self.by - self.Y0 - cy
+        r = np.hypot(px, py * 1.05) / (10.5 * A)
+        an = np.arctan2(py, px)
+        n3, n2 = self.noise(34, 6, 3), self.noise(68, 2, 3)
+        rid = np.sin(an * 11 + n2 * 2.2) * 0.5 + np.sin(an * 23 + n3 * 2) * 0.25
+        hh = np.clip(1 - r, 0, 1) ** 1.25 * 330 * (1 + rid * 0.10 * np.clip(r * 2, 0, 1))
+        rim = 0.17
+        hh = np.where(r < rim, 330 * (1 - rim) ** 1.25 - (rim - r) / rim * 46, hh)
+        d = ndi.distance_transform_edt(fill).astype(F)
+        hh = np.minimum(hh, d * 0.98 + 6)
+        hh = ndi.gaussian_filter(hh, 1.0)
+        gy, gx = np.gradient(hh)
+        light = (gx * 0.62 + gy * 0.50 + 0.62) / np.sqrt(gx * gx + gy * gy + 1)
+        t = 2.6 + (light - 0.45) * 3.6 + self.bayer * 0.5 + rid * 0.5 + self.rock_tex(1, 1) * 0.35
+        tone = np.clip(np.rint(t), 0, 5).astype(np.int32)
+        flow = (np.floor(r * 26 - n3 * 2.2 + self.n8) % 8).astype(np.int32)
+        lava = r < rim * 0.86
+        for a0, amp, ph, wd, reach in ((1.95, 0.22, 0.0, 9.0, 0.97), (1.05, 0.26, 1.7, 7.5, 0.80), (2.75, 0.2, 3.1, 6.5, 0.70), (0.25, 0.2, 4.0, 5.5, 0.55)):
+            line = np.angle(np.exp(1j * (an - a0 - amp * np.sin(r * 9 + ph) * r))) * r * 10.5 * A
+            lava |= (np.abs(line) < wd * (0.6 + 0.7 * r)) & (r > rim * 0.8) & (r < reach)
+        crust = ndi.binary_dilation(lava, iterations=3) & ~lava
+        tone = np.where(lava, 100 + flow, np.where(crust, 108, tone))
+        out, depth = self.relief(hh, tone, fill, None)
+        k = out >= 0
+        rock, lav = self.C["rock_ash"] * 16, self.C["lava"] * 16
+        self.code[fill & ~k] = rock + 1
+        self.code[k] = np.where(out >= 100, lav + out - 100, rock + np.maximum(0, out))[k]
+        jump = np.zeros_like(k)
+        jump[1:] = (depth[1:] - depth[:-1] > 14) & k[1:]
+        jump |= k & ~np.roll(k, 1, 0) | k & ~np.roll(k, 1, 1) | k & ~np.roll(k, -1, 1)
+        self.code[jump] = rock
 
-    # -- trees ----------------------------------------------------------------
+    # -- things ---------------------------------------------------------------
+    def season_codes(self, pal, q):
+        return np.array([0] + [self.C.code(q, p) for p in pal], np.int32)
+
+    def joined(self):
+        """Fences, hedges, walls, reeds and lily pads: they join up with their neighbours."""
+        import things_hd
+        w = self.w
+        for code, kind in ((B.LILY, "lily"), (B.REEDS, "reeds"), (B.HEDGE, "hedge"), (B.WALL, "wall"), (B.FENCE, "fence")):
+            m = w.top == code
+            for y, x in zip(*np.where(m)):
+                if kind in ("reeds", "lily"):
+                    var = (int(x) + w.x0) * 7 + (int(y) + w.y0) * 3
+                    var %= 3
+                else:
+                    def at(yy, xx):
+                        return 0 <= yy < m.shape[0] and 0 <= xx < m.shape[1] and bool(m[yy, xx])
+                    var = at(y - 1, x) | at(y, x + 1) << 1 | at(y + 1, x) << 2 | at(y, x - 1) << 3
+                key = (kind, var)
+                if key not in _ground:
+                    _ground[key] = things_hd.ground_thing(kind, var)
+                a, table, (ox, oy) = _ground[key]
+                q = QUARTER.get(int(w.under[y, x]), 4)
+                if kind not in ("lily",):
+                    self.ellipse_shadow(x * A + 19, y * A + 29, 17 if kind != "reeds" else 11, 5)
+                self.paste(a, x * A + ox, y * A + oy, self.season_codes([t[0] for t in table], q))
+
+        for p in B.R.PLACES.values():
+            for d in p.get("decor", []):
+                if d[0] == "rail":
+                    if "rail" not in _ground:
+                        _ground["rail"] = things_hd.ground_thing("rail", 0)
+                    a, table, (ox, oy) = _ground["rail"]
+                    for i in range(3):
+                        x, y = p["o"][0] + d[1] + i - w.x0, p["o"][1] + d[2] - w.y0
+                        if -1 <= x < w.x1 - w.x0 + 1 and -1 <= y < w.y1 - w.y0 + 1:
+                            self.paste(a, x * A + ox, y * A + oy, self.season_codes([t[0] for t in table], 4))
+
+    def props(self):
+        """Small wild things that nobody can stand behind."""
+        import props_art
+        w = self.w
+        for kind, x, y, var in sorted(self.world.objs, key=lambda o: (o[2], o[1])):
+            if kind.startswith("tree:") or kind not in props_art.WILD:
+                continue
+            tx, ty = x - w.x0, y - w.y0
+            if not (-3 <= tx < w.x1 - w.x0 + 3 and -1 <= ty < w.y1 - w.y0 + 5):
+                continue
+            tx2, ty2 = min(max(tx, 0), w.under.shape[1] - 1), min(max(ty, 0), w.under.shape[0] - 1)
+            under = int(w.under[ty2, tx2])
+            a, pal, (ox, oy) = props_art.wild(kind, var, under)
+            cx, cy = tx * A + 16, ty * A + 27
+            self.ellipse_shadow(cx + 3, cy, a.shape[1] * 0.46, 6)
+            self.paste(a, cx + ox, cy + oy, self.season_codes(pal, QUARTER.get(under, 4)))
+
     def trees(self):
         """Trees nobody can walk behind are painted into the ground; the rest stay sprites."""
         w = self.w
-        walk = ~w.solid() | (w.mat == WATER)
-        dyn = []
         n = 0
-        for o in sorted((o for o in w.objs if o[0].startswith("tree:")), key=lambda o: (o[2], o[1])):
-            kind, x, y, var = o[0][5:], o[1], o[2], o[3]
-            if kind == "auto":
-                kind = "pine" if w.biome[y, x] == SNOW else "oak"
-            cx, cy = x * A + 8, y * A + 14
-            rr = 11 if kind not in ("cactus", "dead", "palm") else 6
-            ey, ex = np.ogrid[-4:5, -rr:rr + 5]
-            m = ((ex - 1) / rr) ** 2 + (ey / 4.0) ** 2 <= 1
-            sl = np.s_[max(0, cy - 4):cy + 5, max(0, cx - rr):cx + rr + 5]
-            t = self.shadow[sl]
-            t |= m[:t.shape[0], :t.shape[1]]
-            box = walk[max(0, y - 3):y, max(0, x - 1):x + 2]
-            if box.any():
-                dyn.append((kind, x, y, var))
+        for kind, x, y, var, dyn in self.world.tree_list:
+            tx, ty = x - w.x0, y - w.y0
+            if not (-3 <= tx < w.x1 - w.x0 + 3 and -1 <= ty < w.y1 - w.y0 + 5):
+                continue
+            cx, cy = tx * A + 16, ty * A + 27
+            rr = 23 if kind not in ("cactus", "dead", "palm") else 13
+            self.ellipse_shadow(cx + 3, cy, rr, 9)
+            if dyn:
                 continue
             n += 1
-            idx, pal, (tw, th), (ox, oy) = flora_art.tree_set(kind, var)
-            q = QUARTER.get(int(self.under[y, x]), 4)
-            codes = np.array([0] + [self.C.code(q, p) for p in pal], np.uint16)
-            a = codes[np.frombuffer(idx, np.uint8).reshape(th, tw)]
-            y0, x0 = cy + oy, cx + ox
-            sy, sx = max(0, -y0), max(0, -x0)
-            c = self.code[y0 + sy:y0 + th, x0 + sx:x0 + tw]
-            a = a[sy:sy + c.shape[0], sx:sx + c.shape[1]]
-            c[a > 0] = a[a > 0]
-            s = self.shadow[y0 + sy:y0 + th, x0 + sx:x0 + tw]
-            s[a > 0] = False
-        self.dyn_trees = dyn
+            a, pal, (ox, oy) = flora_art.tree_set(kind, var)
+            tx2, ty2 = min(max(tx, 0), w.under.shape[1] - 1), min(max(ty, 0), w.under.shape[0] - 1)
+            self.paste(a, cx + ox, cy + oy, self.season_codes(pal, QUARTER.get(int(w.under[ty2, tx2]), 4)))
         self.static_trees = n
 
     def apply_shadow(self):
         """Shadowed pixels get their own darker codes."""
         k = self.shadow & (self.code > 0)
         vals = np.unique(self.code[k])
-        lut = np.arange(65536, dtype=np.uint16)
+        lut = np.arange(max(self.C.info) + 2, dtype=np.int32)
+        lut = np.concatenate([lut, np.arange(len(lut), len(lut) + 4096, dtype=np.int32)])
         for v in vals:
             q, cols, an = self.C.info[int(v)]
-            if int(v) >= 4096:
-                continue
-            c2 = [mul(c, 0.74) for c in cols]
             n = self.C.extra
             self.C.extra += 1
-            self.C.info[n] = (q, c2, [[mul(c, 0.74) for c in row] for row in an] if an else None)
+            self.C.info[n] = (q, [mul(c, 0.72) for c in cols], [[mul(c, 0.72) for c in row] for row in an] if an else None)
             lut[v] = n
         self.code[k] = lut[self.code[k]]
 
     # ------------------------------------------------------------------
-    def rgb(self, season=0, frame=0, seasons=None, box=None):
-        """Preview picture."""
-        sv = seasons or [season] * 5
-        n = max(self.C.info) + 1
-        lut = np.zeros((n, 3), np.uint8)
+    def core(self):
+        """The window without its margin."""
+        x0, y0, x1, y1 = self.win
+        return self.code[y0 * A - self.Y0:y1 * A - self.Y0, x0 * A - self.X0:x1 * A - self.X0]
+
+    def rgb(self, seasons=(0, 1, 2, 3, 0), frame=0):
+        """Preview picture of the window; one season for each quarter."""
+        lut = np.zeros((max(self.C.info) + 1, 3), np.uint8)
         for c, (q, cols, an) in self.C.info.items():
-            s = 3 if q == 3 and seasons is None else sv[q]
+            s = seasons[q]
             lut[c] = an[s][frame] if an else cols[s]
-        code = self.code if box is None else self.code[box[1]:box[3], box[0]:box[2]]
-        return lut[code]
+        return lut[self.core()]
+
+
+def tree_list(w):
+    """Every tree with a mark: True if it must stay a sprite because someone can stand behind it."""
+    out = []
+    for o in sorted((o for o in w.objs if o[0].startswith("tree:")), key=lambda o: (o[2], o[1])):
+        kind, x, y, var = o[0][5:], o[1], o[2], o[3]
+        if kind == "auto":
+            kind = "pine" if w.biome[y, x] == SNOW else "oak"
+        box = w.walk[max(0, y - 3):y, max(0, x - 1):x + 2]
+        out.append((kind, x, y, var, bool(box.any())))
+    return out
