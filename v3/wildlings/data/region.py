@@ -374,6 +374,9 @@ LONE = {
 SUNSTAGE = tuple(int(v) for v in P(276, 664))
 HARVEST = tuple(int(v) for v in P(908, 420))
 
+# ferry landings: name, spot where one goes ashore
+PORTS = {"strand": ("Overture Strand", "world:27,75"), "chorus": ("Port Chorus", "world:134,171"), "palmsong": ("Palmsong Isle", "world:58,188")}
+
 # zone key -> (name, outline or None, music, battle backdrop, climate, base level)
 ZONES = {
     "sea": ("Sea of Rests", None, "coast", "coast", "coast", 14),

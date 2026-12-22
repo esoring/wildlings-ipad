@@ -157,7 +157,7 @@ PERSONALITIES = {
 VOICES = ("Soprano", "Alto", "Tenor", "Bass")
 MARKS = {             # how or when it was found: shown next to its name
     "soloist": "Soloist", "storm": "Stormborn", "moon": "Moonlit", "dawn": "Early riser", "snow": "Snowborn", "fish": "Deep Catch", "egg": "Hatched by you",
-    "festival": "Festival star", "undersong": "From the Undersong", "gift": "A gift", "partner": "First partner", "choir": "Voice of a season",
+    "festival": "Festival star", "undersong": "From the Undersong", "gift": "A gift", "partner": "First partner", "choir": "Voice of a season", "traveller": "From across the sea", "retired": "Retired",
 }
 KINDS = {             # body plan -> kind: Wildlings of one kind can have eggs together
     "quad": "field", "biped": "field", "blob": "soft", "wisp": "soft", "jelly": "soft", "star": "soft", "worm": "soft", "snail": "soft", "bird": "sky",

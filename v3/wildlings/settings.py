@@ -37,6 +37,7 @@ DEFAULTS = {
     "music": 7, "sound": 8, "text_speed": "normal", "battle_speed": 1.0, "battle_fx": "full", "auto_run": False,
     "minimap": True, "quest_arrow": True, "big_text": False, "contrast": False, "flashes": True, "shake": True,
     "team_xp": True, "autosave": True, "particles": "full", "skip_seen": True, "type_hints": True, "clock24": True,
+    "friend_orders": False,
 }
 TEXT_SPEEDS = {"slow": 28, "normal": 55, "fast": 110, "instant": 100000}
 opt = dict(DEFAULTS)

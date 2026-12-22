@@ -153,6 +153,7 @@ STYLES = {
     "pick": ((92, 106, 166), GOLD, None, None, 2, 2), "glass": ((24, 28, 50, 190), (208, 206, 238, 150), None, None, 2, 2),
     "tag": ((24, 28, 50, 210), None, None, None, 2, 0), "paper": (PAPER, PAPER_EDGE, (112, 84, 62), (255, 250, 232), 3, 3),
     "gold": ((120, 88, 40), GOLD, EDGE, (164, 124, 58), 3, 3), "rose": ((112, 44, 66), ROSE, EDGE, (150, 64, 88), 3, 3),
+    "violet": ((66, 46, 104), (188, 156, 240), EDGE, (92, 66, 140), 3, 3),
     "teal": ((28, 88, 96), TEAL, EDGE, (44, 118, 122), 3, 3), "button": ((70, 82, 128), LINE, EDGE, (96, 110, 164), 2, 2),
     "button_on": ((186, 140, 58), (255, 240, 190), EDGE, (222, 178, 88), 2, 2), "off": ((48, 54, 80), (92, 98, 128), EDGE, None, 2, 2),
 }
@@ -510,6 +511,11 @@ class Scene:
                 return True
         return False
 
+    def wheel(self, y):
+        """Mouse wheel or two fingers on a trackpad."""
+        if y and hasattr(self, "drag_by"):
+            self.drag_by(-1 if y > 0 else 1)
+
     def update(self, dt):
         self.t += dt
 
@@ -835,6 +841,14 @@ def curtain(surf, k, kind="fade", focus=(SCREEN_W // 2, SCREEN_H // 2)):
                 h = int((r * r - d * d) ** 0.5) // u * u
                 surf.fill((8, 8, 18), (0, y, max(0, fx - h), u))
                 surf.fill((8, 8, 18), (fx + h, y, SCREEN_W, u))
+    elif kind == "battle":                     # tiles close from two corners
+        n = 64
+        for j in range(SCREEN_H // n):
+            for i in range(SCREEN_W // n):
+                d = (i + j if (i + j) % 2 else SCREEN_W // n + SCREEN_H // n - 2 - i - j) / 23
+                w = int(n * max(0.0, min(1.0, k * 1.9 - d * 0.9)))
+                if w > 0:
+                    surf.fill((10, 10, 24), (i * n + (n - w) // 2, j * n + (n - w) // 2, w, w))
     elif kind == "stripes":
         n = 10
         h = SCREEN_H // n

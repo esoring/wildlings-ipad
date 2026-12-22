@@ -24,7 +24,7 @@ class Game:
         self.running = True
         self.overworld = None
         self.toasts = []
-        self.shot = None              # tests may read the last picture
+        self.headless = headless      # tests: no sound, no automatic saving
 
     # ---------------------------------------------------------------- scenes
     def push(self, scene, on_close=None):
@@ -85,6 +85,9 @@ class Game:
                     top.act(a)
                 else:
                     top.release(a)
+                continue
+            if e.type == pygame.MOUSEWHEEL:
+                top.wheel(e.y)
                 continue
             for kind, arg in touch.gesture(e) or ():
                 top = self.top

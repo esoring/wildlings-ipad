@@ -1,1121 +1,1001 @@
-"""The walking-around part of the game."""
-import math
+"""Walking through Lirien: movement, meetings, doors, battles and everything that starts a scene."""
 import random
-from collections import deque
 
 import pygame
 
-from .. import sprites, world_art, fx, clock, touch
-from ..creature import Creature
-from ..data.maps import MAPS, WALKABLE, ENCOUNTER_RATE
-from ..data.items import ITEMS
-from ..data.trainers import TRAINERS
-from ..settings import (SCREEN_W, SCREEN_H, TILE, DIRS, OPPOSITE, CONFIRM_KEYS, CANCEL_KEYS, UP_KEYS, DOWN_KEYS,
-                        LEFT_KEYS, RIGHT_KEYS, TEXT_LIGHT)
-from ..ui import Scene, Dialogue, Fade, Notice, text, font, panel, is_key, cond_badge
-from ..data.types import WEATHER_SPAWN, TIME_SPAWN
-from ..data.species import SPECIES
+from .. import audio, clock, encounters, fx, land, living, people_gfx, places, settings, touch, ui
+from ..actors import RUN, SNEAK, WALK, Critter, Friend, Partner, Person, Player, Prop, Wild
+from ..data.cast import CAST
+from ..data.region import PLACES, ZONES
+from ..settings import DIRS, OPPOSITE, SCREEN_H, SCREEN_W, TILE
+from ..story import Teller
+from .ow_act import Act
+from .ow_draw import Draw
 
-CLIMATE_OF_THEME = {"meadow": "temperate", "town": "temperate", "forest": "forest", "cave": "cave",
-                    "coast": "coast", "volcano": "volcano", "snow": "snow", "ruins": "ruins", "summit": "summit",
-                    "city": "city", "desert": "desert", "marsh": "marsh", "interior": "indoor", "neon": "city",
-                    "industrial": "city", "oasis": "desert"}
-
-# props that glow: (height of the light above the prop's base, unused, light even by day 0..1)
-LIGHT_PROPS = {"lamp": (52, 1.0, 0.0), "campfire": (18, 1.0, 0.8), "streetlamp": (60, 1.0, 0.0),
-               "neon": (36, 1.0, 0.35), "torch": (40, 1.0, 0.5), "lantern": (40, 1.0, 0.0),
-               "vending": (24, 1.0, 0.0)}
-LIGHT_COLORS = {"lamp": ((150, 110, 40), 52), "streetlamp": ((160, 140, 90), 60), "campfire": ((130, 76, 22), 50),
-                "window": ((120, 92, 36), 22), "neon": ((120, 60, 140), 46), "torch": ((140, 80, 20), 44),
-                "lantern": ((150, 110, 40), 40), "door": ((130, 110, 70), 30), "sign": ((90, 110, 140), 40),
-                "vending": ((70, 90, 120), 26), "crystal": ((50, 110, 130), 40)}
-WINDOW_LIKE = ("window", "door", "sign")
-
-MAP_MUSIC = {"willowbrook": "town", "sunny_meadow": "route", "mossveil_forest": "forest", "fernhollow": "town",
-             "echo_caves": "cave", "tidewater_coast": "coast", "cinder_volcano": "volcano",
-             "frostpeak_pass": "snow", "shadow_ruins": "ruins", "skyreach_summit": "summit",
-             "brightwater_city": "city", "mirewood_marsh": "marsh", "ironridge_city": "industrial",
-             "dunesea_desert": "desert", "sunspire_oasis": "desert", "aurora_city": "neon"}
+MAX_WILD = 7
+SPAWN_EVERY = 1.1
 
 
-def map_music(key):
-    spec = MAPS.get(key, {})
-    return spec.get("music") or MAP_MUSIC.get(key, "route")
+class Overworld(Draw, Act, ui.Scene):
+    wants_menu = True
+    pause_clock = False
+    always_update = True
 
-
-# ---------------------------------------------------------------------------
-class Actor:
-    def __init__(self, x, y, look, d="down"):
-        self.x, self.y = x, y
-        self.px, self.py = float(x * TILE), float(y * TILE)
-        self.look = look
-        self.dir = d
-        self.moving = False
-        self.progress = 0.0
-        self.speed = 4.0
-        self.anim = 0.0
-        self.path = []
-        self.path_done = None
-        self.visible = True
-        self.exclaim = 0.0
-
-    def start_move(self, d):
-        self.dir = d
-        dx, dy = DIRS[d]
-        self.fx, self.fy = self.x, self.y
-        self.x, self.y = self.x + dx, self.y + dy
-        self.moving = True
-        self.progress = 0.0
-
-    def update(self, dt):
-        arrived = False
-        if self.exclaim > 0:
-            self.exclaim -= dt
-        if self.moving:
-            self.progress += self.speed * dt
-            self.anim += self.speed * dt
-            t = min(1.0, self.progress)
-            self.px = (self.fx + (self.x - self.fx) * t) * TILE
-            self.py = (self.fy + (self.y - self.fy) * t) * TILE
-            if self.progress >= 1.0:
-                self.moving = False
-                self.px, self.py = self.x * TILE, self.y * TILE
-                arrived = True
-        return arrived
-
-    def frame(self):
-        if not self.moving:
-            return 0
-        return int(self.anim * 2) % 4
-
-    def place(self, x, y):
-        self.x, self.y = x, y
-        self.px, self.py = x * TILE, y * TILE
-        self.moving = False
-
-
-class NPC(Actor):
-    def __init__(self, spec):
-        super().__init__(spec["x"], spec["y"], spec["look"], spec.get("dir", "down"))
-        self.spec = spec
-        self.id = spec["id"]
-        self.speed = 3.5
-        self.wander_t = random.uniform(2, 5)
-
-
-# ---------------------------------------------------------------------------
-class GameMap:
-    def __init__(self, key):
-        spec = MAPS[key]
-        self.key = key
-        self.spec = spec
-        self.name = spec["name"]
-        self.theme = spec["theme"]
-        self.rows = [list(r) for r in spec["rows"]]
-        self.h = len(self.rows)
-        self.w = max(len(r) for r in self.rows)
-        for r in self.rows:
-            r.extend("T" * (self.w - len(r)))
-        self.base_rows = [r[:] for r in self.rows]
-        self.blocked_extra = set()
-        self.doors = {}
-        self.buildings = []
-        self.objects = []          # (sort_y, kind, params) drawn in depth order
-        self.chimneys = []
-        for bi, b in enumerate(spec.get("buildings", [])):
-            bx, by, kind, extra = b[:4]
-            style = b[4] if len(b) > 4 else world_art.default_style(kind, extra, bx, by)
-            bw, bh = world_art.BUILD_SIZE[kind]
-            self.buildings.append((bx, by, kind, style))
-            for yy in range(by, by + bh):
-                for xx in range(bx, bx + bw):
-                    self.blocked_extra.add((xx, yy))
-            self.doors[(bx + bw // 2, by + bh - 1)] = (kind, extra, bi)
-            self.objects.append(((by + bh) * TILE, "building", (bx, by, kind, style)))
-        self.inspect = {}
-        self.counters = set()
-        for d in spec.get("decor", []):
-            kind, x, y = d[:3]
-            var = d[3] if len(d) > 3 else 0
-            fw, fh, blocks = world_art.PROPS[kind]
-            for (ox, oy) in (blocks if blocks is not None else [(i, j) for i in range(fw) for j in range(fh)]):
-                self.blocked_extra.add((x + ox, y + oy))
-                if kind.startswith("counter"):
-                    self.counters.add((x + ox, y + oy))
-            if len(d) > 4 and d[4] is not None:
-                for i in range(fw):
-                    for j in range(fh):
-                        self.inspect[(x + i, y + j)] = d[4]
-            self.objects.append(((y + fh) * TILE, "prop", (kind, x, y, fw, fh, var)))
-        self.signs = {}
-        for (x, y, msg) in spec.get("signs", []):
-            self.signs[(x, y)] = msg
-            self.rows[y][x] = "s"
-        self.items = {}
-        for i, (x, y, item, n) in enumerate(spec.get("items", [])):
-            self.items[(x, y)] = (item, n, "item_%s_%d" % (key, i))
-            self.rows[y][x] = "o"
-        rng = random.Random(key)
-        self.variants = [[rng.randrange(4) for x in range(self.w)] for y in range(self.h)]
-        self.glints = []
-        for y in range(self.h):
-            for x in range(self.w):
-                ch = self.rows[y][x]
-                v = self.variants[y][x]
-                bottom = (y + 1) * TILE
-                if ch == "T":
-                    self.objects.append((bottom, "tree", (x, y, (x * 7 + y * 13 + (x * y) % 5) % 6)))
-                elif ch == "F":
-                    self.objects.append((bottom, "fence", (x, y)))
-                elif ch in "hbxrcs":
-                    self.objects.append((bottom, "tileprop", (x, y, ch, v)))
-                elif ch == "o":
-                    self.objects.append((bottom, "item", (x, y)))
-                elif ch in "~L" and rng.random() < 0.55:
-                    kind = "lava" if ch == "L" else ("void" if self.theme == "ruins" else "water")
-                    self.glints.append((x * TILE + rng.randrange(4, 22), y * TILE + rng.randrange(6, 26), kind,
-                                        rng.random() * 4))
-        self.objects.sort(key=lambda o: o[0])
-
-    def tile(self, x, y):
-        if 0 <= x < self.w and 0 <= y < self.h:
-            return self.rows[y][x]
-        return None
-
-    def walkable(self, x, y, flags):
-        ch = self.tile(x, y)
-        if ch is None or (x, y) in self.blocked_extra:
-            return False
-        if (x, y) in self.items:
-            return self.items[(x, y)][2] in flags
-        return ch in WALKABLE
-
-
-# ---------------------------------------------------------------------------
-class ScriptRunner:
-    def __init__(self, ow, gen):
-        self.ow = ow
-        if not hasattr(gen, "send"):
-            gen = (cmd for cmd in gen)  # plain list/iterator of commands
-        self.gen = gen
-        self.ready = True
-        self.value = None
-        self.done = False
-
-    def _done(self, value=None):
-        self.ready = True
-        self.value = value
-
-    def update(self):
-        while self.ready and not self.done:
-            self.ready = False
-            try:
-                cmd = self.gen.send(self.value)
-            except StopIteration:
-                self.done = True
-                return
-            self.value = None
-            self.ow.exec(cmd, self._done)
-
-    def cancel(self):
-        self.done = True
-        try:
-            self.gen.close()
-        except Exception:
-            pass
-
-
-# ---------------------------------------------------------------------------
-class Overworld(Scene):
-    def __init__(self, game):
+    def __init__(self, game, state):
         super().__init__(game)
-        game.overworld = self
-        st = game.state
-        self.player = Actor(st.x, st.y, "player", st.dir)
-        self.player.speed = 5.0
-        self.map = None
-        self.npcs = []
+        game.state, game.overworld = state, self
+        self.state = state
+        people_gfx.set_player(**state.look)
+        self.dt = 0.0
+        self.parts = fx.Particles(150)
+        self.sky = fx.Weather("clear")
+        self.weather = "clear"
+        self.zone = ""
+        self.seasons = [0, 0, 0, 0, 0]
+        self.shake = self.flash = self.dark = self.dark_goal = 0.0
+        self.cam_goal, self.cam_off, self.cam_speed = None, [0.0, 0.0], 1.0
         self.script = None
-        self.timers = []
-        self.turn_timer = 0.0
-        self.banner_t = 0.0
-        self.pending_scripts = []
-        self.follower = Actor(st.x, st.y, "follower", st.dir)
-        self.follower.hface = "left"
-        self.smoke_t = 0.0
-        self.rustle = {}
-        self.rustle_t = 1.0
-        self.load_map(st.map, st.x, st.y, st.dir, announce=True)
+        self.scene_music = None
+        self.queue = []                      # scripts that wait
+        self.ready = False
+        self.people, self.extras, self.props = {}, {}, {}
+        self.drops, self.wilds, self.rustles, self.bushes = [], [], [], {}
+        self.banner = None
+        self.quiet = False                   # nobody attacks
+        self.quiet_t = 0.0
+        self.order = []                      # directions, last pressed first
+        self.turn_t = 0.0
+        self.stood = 0.0
+        self.spawn_t = 0.0
+        self.last_day = clock.day_number(state.clock)
+        self.last_phase = state.phase
+        self.player = Player(state.x, state.y, state.dir)
+        self.partner = self.friend = None
+        self.tap_goal = None
+        self.hint = None
+        self.init_draw()
+        self.living = living.Living(self)
+        self.teller = Teller(self)
+        self.area = None
+        self.load(state.map, state.x, state.y, state.dir)
+        self.living.new_day(first=True)
 
-    # ------------------------------------------------------------------
-    def load_map(self, key, x, y, d, announce=True):
-        st = self.game.state
-        self.walk, self.walk_then, self.walk_mark = [], None, None
-        if key not in MAPS:          # a save from an older build: go home
-            key, (x, y), d = "willowbrook", MAPS["willowbrook"]["start"], "down"
-        self.map = GameMap(key)
-        st.map = key
-        self.player.place(x, y)
-        self.player.dir = d
-        st.x, st.y, st.dir = x, y, d
-        self.npcs = [NPC(s) for s in self.map.spec.get("npcs", [])]
-        self.refresh_npcs()
-        ground = world_art.paint_ground(self.map)
-        try:
-            ground = ground.convert()
-        except pygame.error:
+    # ------------------------------------------------------------------ maps
+    def load(self, name, x, y, d="down", story=False):
+        st = self.state
+        if name == "undersong":
+            name = self.next_floor(1)
+        elif name.startswith("undersong"):
             pass
-        self.ground = ground
-        self.ambient = fx.Ambient(self.map.theme, self.map.w * TILE, self.map.h * TILE)
-        self.climate = self.map.spec.get("climate") or CLIMATE_OF_THEME.get(self.map.theme, "temperate")
-        self.outdoors = self.climate not in ("cave", "indoor")
-        self.weather_slot = None
-        self.weather_kind = "none"
-        if not hasattr(self, "weather_fx"):
-            self.weather_fx = fx.WeatherFX(None)
-        self.update_weather()
-        st.visited.add(key)
-        self.chimneys = []
-        for (bx, by, kind, style) in self.map.buildings:
-            _, chim = world_art.building(kind, self.map.theme, style, font(20, True))
-            ox, oy = world_art.building_offset(kind)
-            for (cx, cy) in chim:
-                self.chimneys.append((bx * TILE + ox + cx, by * TILE + oy + cy))
-        self.place_follower()
-        if announce:
-            self.banner_t = 2.5
-        self.game.music(map_music(key))
-
-    def update_weather(self):
-        st = self.game.state
-        slot = (int(st.clock // clock.SLOT_MINUTES), st.forced_weather, self.climate)
-        if slot == self.weather_slot:
-            return
-        self.weather_slot = slot
-        kind = clock.weather(self.climate, st.clock, st.forced_weather) if self.outdoors else "none"
-        self.weather_kind = kind
-        self.game.field_weather = kind
-        self.weather_fx.set(kind if kind not in ("none", "clear") else None)
-
-    def place_follower(self):
-        p, f = self.player, self.follower
-        dx, dy = DIRS[OPPOSITE[p.dir]]
-        bx, by = p.x + dx, p.y + dy
-        if self.map.walkable(bx, by, self.game.state.flags) and not self.occupied(bx, by, p):
-            f.place(bx, by)
+        self.ready = False
+        old = self.area.name if self.area else None
+        self.area = places.area(name)
+        m = self.area.map
+        if self.area.kind == "deep":
+            if (x, y) == (0, 0):
+                x, y = m.free_in(m.start, random.Random(m.rng.random()))
+            self.seasons = [m.tone] * 5
         else:
-            f.place(p.x, p.y)
-        f.dir = p.dir
+            self.seasons = places.seasons(st)
+        m.set_seasons(self.seasons)
+        m.open = {tuple(int(v) for v in k.split(":")[1].split(",")) for k in st.cleared if k.split(":")[0] == name}
+        if self.area.kind != "deep":
+            m.shut = set()
+        st.map, st.x, st.y, st.dir = name, x, y, d
+        p = self.player
+        p.put(x, y, d)
+        p.trail = []
+        p.boat = p.swim = bool(self.area.kind == "world" and m.is_water(x, y))
+        p.pose = None
+        self.wilds, self.drops, self.rustles, self.bushes = [], [], [], {}
+        self.parts.p = []
+        if not story:
+            self.extras, self.props = {}, {}
+            self.cam_goal = None
+            self.cam_off = [0.0, 0.0]
+        else:
+            self.props = {k: v for k, v in self.props.items() if getattr(v, "keep", False)}
+        self.new_leader()
+        self.new_friend()
+        self.build_statics()
+        self.refresh_people(True)
+        self.living.enter(old)
+        z = self.area.zone(x, y)
+        self.zone = ""
+        self.enter_zone(z, first=True)
+        self.look_at_sky(True)
+        if self.area.kind == "world":
+            st.explore(x, y)
+        self.ready = True
+        self.quiet_t = max(self.quiet_t, 1.0)
 
-    def follower_creature(self):
-        st = self.game.state
-        i = st.first_alive() if st.party else None
-        return st.party[i] if i is not None else None
+    def next_floor(self, depth):
+        st = self.state
+        st.depth = depth
+        st.counters["deep_seed"] = st.counters.get("deep_seed", 0) + 1
+        st.records["deep"] = max(st.records.get("deep", 0), depth)
+        return "undersong:%d:%d" % (depth, st.counters["deep_seed"])
 
-    def update_follower(self, dt):
-        p, f = self.player, self.follower
-        f.speed = p.speed
-        f.update(dt)
-        if p.moving and not f.moving:
-            tx, ty = p.fx, p.fy
-            if (f.x, f.y) != (tx, ty):
-                dx, dy = tx - f.x, ty - f.y
-                if abs(dx) + abs(dy) == 1:
-                    d = {(1, 0): "right", (-1, 0): "left", (0, 1): "down", (0, -1): "up"}[(dx, dy)]
-                    f.start_move(d)
-                    if d in ("left", "right"):
-                        f.hface = d
-                else:
-                    f.place(tx, ty)
+    def place_name(self):
+        return self.area.title(self.player.x, self.player.y)
 
-    def refresh_npcs(self):
-        st = self.game.state
-        for n in self.npcs:
-            s = n.spec
-            n.visible = st.cond(s.get("show_if"), s.get("hide_if"))
-            if s.get("trainer") and s.get("defeated_pos") and st.has("beat_" + s["trainer"]) and not n.moving:
-                if (n.x, n.y) != tuple(s["defeated_pos"]):
-                    n.place(*s["defeated_pos"])
-                    n.dir = "right" if s["defeated_pos"][0] < s["x"] else "left"
+    def enter_zone(self, z, first=False):
+        """The player has come into another zone: banner, music, fog and discoveries."""
+        st = self.state
+        old, self.zone = self.zone, z
+        if self.area.kind == "world":
+            town = z in PLACES
+            if town and z not in st.towns:
+                st.towns.add(z)
+                st.bump("towns")
+                self.discovery(PLACES[z]["name"], "New town discovered", "town")
+            elif not town and z not in st.caves:
+                st.caves.add(z)
+                st.bump("zones")
+                if z != "sea":
+                    self.discovery(ZONES[z][0], "New area discovered", "map")
+            elif old and old != "sea" or first:
+                self.show_banner()
+            name = "town_" + z if town else z
+            if name not in st.played_scenes:
+                st.played_scenes.append(name)
+        else:
+            if self.area.kind == "cave" and z not in st.caves:
+                st.caves.add(z)
+                st.bump("zones")
+                self.discovery(self.area.title(), "New place discovered", "cave")
+            elif self.area.title():
+                self.show_banner()
+        self.play_music()
 
-    def npc(self, id_):
-        for n in self.npcs:
-            if n.id == id_:
-                return n
-        return None
+    def show_banner(self, sub=None):
+        t = self.place_name()
+        if t:
+            if sub is None:
+                sub = "%s, %s" % (clock.SEASONS[self.season_here()], clock.WEATHER_NAMES.get(self.weather, "") or clock.PHASE_NAMES[self.state.phase]) if self.area.outdoor else ""
+            self.banner = [t, sub.rstrip(", "), 0.0, None]
 
-    def actor(self, who):
-        return self.player if who == "player" else self.npc(who)
+    def discovery(self, name, what, icon):
+        self.banner = [name, what, 0.0, icon]
+        self.sfx("discover")
 
-    def occupied(self, x, y, ignore=None):
-        if (self.player.x, self.player.y) == (x, y) and ignore is not self.player:
+    def season_here(self):
+        p = self.player
+        return self.seasons[self.area.quarter(p.x, p.y)]
+
+    def play_music(self):
+        p = self.player
+        if self.scene_music:
+            self.game.music(self.scene_music)
+            return
+        self.game.music(self.living.music() or self.area.music(p.x, p.y))
+
+    def look_at_sky(self, now=False):
+        """Weather at the player's place."""
+        st, p = self.state, self.player
+        a = self.area
+        if a.outdoor:
+            w = clock.weather(a.climate(p.x, p.y), st.clock, st.forced_weather or st.events.get("weather"), self.season_here())
+        else:
+            w = "none"
+        if w != self.weather or now:
+            if not now and a.outdoor and w not in ("clear", "none") and self.weather in ("clear", "sunny"):
+                self.living.weather_news(w)
+            self.weather = w
+            kind = w if w not in ("clear", "none") else "clear"
+            if kind == "clear" and a.outdoor:
+                kind = {0: "petals", 2: "leaves"}.get(self.season_here(), "clear") if self.zone not in ("sea", "tacet", "crescendo", "canticle") else "clear"
+            self.sky.set(kind)
+
+    def time_jump(self):
+        self.look_at_sky(True)
+        self.wilds = []
+        self.refresh_people(True)
+        self.season_check()
+        self.living.new_day()
+
+    def season_check(self):
+        if self.area.kind != "deep":
+            s = places.seasons(self.state)
+            if s != self.seasons:
+                self.seasons = s
+                self.area.map.set_seasons(s)
+                self.new_season_look()
+
+    # ------------------------------------------------------------------ who is here
+    def new_leader(self):
+        c = self.state.leader()
+        p = self.player
+        if c is None or p.boat or self.area.kind == "room" and self.area.name.endswith("quiet"):
+            self.partner = None
+            p.tail = [f for f in (self.friend,) if f]
+            return
+        if self.partner is None or self.partner.c is not c or self.partner.owner is not p:
+            self.partner = Partner(p, c)
+        else:
+            self.partner.reset()
+        self.partner.back = 1
+        p.tail = [f for f in (self.partner, self.friend) if f]
+
+    def new_friend(self):
+        who = self.state.companion
+        if not who or self.player.boat:
+            self.friend = None
+            self.player.tail = [f for f in (self.partner,) if f]
+            return
+        look = "pip_r" if who == "pip" and self.state.has("A8_done") else who
+        if self.friend is None or self.friend.id != who or self.friend.look != look:
+            self.friend = Friend(self.player, 2 if self.partner else 1, look, CAST[who][0], who)
+        else:
+            self.friend.reset()
+        self.friend.back = 2 if self.partner else 1
+        self.player.tail = [f for f in (self.partner, self.friend) if f]
+
+    def refresh_people(self, new=False):
+        """Puts everybody where they belong now: daily life first, then the people of running quests."""
+        name = self.area.name
+        want = {}
+        for f in self.living.folk_on(name):
+            want[f["id"]] = f
+        hide = set()
+        for q, s in reversed(self.teller.active()):
+            hide.update(s.hide)
+            for who, (m, x, y), d, opts in s.spots():
+                if m == name:
+                    base = who.split("#")[0]
+                    nm, look = CAST.get(base, (base, base))
+                    want[who] = dict(id=who, name=self.game.fmt(nm), look=next((o[5:] for o in opts if o.startswith("look=")), look), x=x, y=y, dir=d, wander=2 if "wander" in opts else 0,
+                                     still="wander" not in opts, species=next((o[4:] for o in opts if o.startswith("mon=")), None), story=True, sleep="sleep" in opts, grey="grey" in opts)
+                elif who in want:
+                    del want[who]
+        if self.state.companion:
+            hide.add(self.state.companion)
+        for k in hide:
+            want.pop(k, None)
+        old = {} if new else self.people
+        self.people = {}
+        for k, f in want.items():
+            a = old.get(k)
+            if a is not None and getattr(a, "spec", None) == (f["x"], f["y"], f["look"], f.get("species")):
+                self.people[k] = a
+                continue
+            if f.get("species"):
+                n = Critter(f["x"], f["y"], f["species"], False, f["wander"], k, f["name"])
+                n.asleep, n.grey = f.get("sleep", False), f.get("grey", False)
+            else:
+                n = Person(f["x"], f["y"], f["dir"], f["look"], f["name"], k, f["wander"], f.get("still", False))
+            n.spec = (f["x"], f["y"], f["look"], f.get("species"))
+            n.data = f
+            if a is not None and not new and not f.get("story"):
+                # someone changes the place: walk there if it is near
+                path = self.area.map.path((a.x, a.y), (f["x"], f["y"]), 900)
+                if path and len(path) < 30:
+                    n.put(a.x, a.y, a.dir)
+                    n.go(path)
+            self.people[k] = n
+        # objects of running quests
+        self.props = {k: v for k, v in self.props.items() if not getattr(v, "quest", False)}
+        for q, s in self.teller.active():
+            for id_, key, (m, x, y), solid in s.things():
+                if m == name:
+                    pr = Prop(key, x, y, solid, id_)
+                    pr.quest = True
+                    self.props[id_] = pr
+        self.occupied()
+
+    def occupied(self):
+        """Tiles where somebody stands."""
+        o = {}
+        for a in self.people.values():
+            if a.solid and not a.hidden:
+                o[(a.x, a.y)] = a
+        for a in self.extras.values():
+            if a.solid and not a.hidden:
+                o[(a.x, a.y)] = a
+        self.taken_tiles = o
+        self.prop_tiles = {}
+        for pr in self.props.values():
+            if pr.solid:
+                w = (land.things.info(pr.key) or [0] * 10)[9].get("w", 1) if land.things.info(pr.key) else 1
+                for i in range(w):
+                    self.prop_tiles[(pr.x + i, pr.y)] = pr
+        return o
+
+    def blocked_by(self, x, y, me):
+        """Is somebody else in the way?"""
+        a = self.taken_tiles.get((x, y))
+        if a is not None and a is not me:
             return True
-        for n in self.npcs:
-            if n.visible and n is not ignore and (n.x, n.y) == (x, y):
-                return True
-            if n.visible and n.moving and n is not ignore and (n.fx, n.fy) == (x, y):
+        if (x, y) in self.prop_tiles:
+            return True
+        if me is not self.player and (x, y) == (self.player.x, self.player.y):
+            return True
+        for w in self.wilds:
+            if w is not me and (w.x, w.y) == (x, y):
                 return True
         return False
 
-    def can_walk(self, actor, x, y):
-        return self.map.walkable(x, y, self.game.state.flags) and not self.occupied(x, y, actor)
+    def can_walk(self, a, x, y):
+        """Townspeople and Wildlings stay off stairs, doors and roads out."""
+        m = self.area.map
+        return m.can_step(a.x, a.y, x, y) and not self.blocked_by(x, y, a) and (x, y) not in self.area.doors and (x, y - 1) not in self.area.doors
 
-    # ------------------------------------------------------------------
-    # scripts
-    def run_script(self, gen):
-        if gen is None:
+    def wild_ground(self, x, y):
+        z = self.area.zone(x, y)
+        return z not in PLACES
+
+    def find_path(self, a, goal, near=False):
+        m = self.area.map
+        block = {t for t, o in self.taken_tiles.items() if o is not a} | set(self.prop_tiles)
+        if a is not self.player:
+            block.add((self.player.x, self.player.y))
+        block.discard(goal)
+        p = m.path((a.x, a.y), goal, 6000, block, near)
+        if p is None:
+            p = m.path((a.x, a.y), goal, 6000, (), near)
+        return p
+
+    # ------------------------------------------------------------------ keys
+    def act(self, a):
+        if a in DIRS:
+            if a in self.order:
+                self.order.remove(a)
+            self.order.insert(0, a)
+            self.tap_goal = None
             return
-        if self.script and not self.script.done:
-            self.pending_scripts.append(gen)
+        if self.script or not self.ready:
             return
-        self.script = ScriptRunner(self, gen)
-        self.script.update()
-
-    @property
-    def busy(self):
-        return self.script is not None and not self.script.done
-
-    def exec(self, cmd, done):
-        from . import commands
-        commands.execute(self, cmd, done)
-
-    # ------------------------------------------------------------------
-    def handle(self, event):
-        if is_key(event, UP_KEYS + DOWN_KEYS + LEFT_KEYS + RIGHT_KEYS):
-            self.walk, self.walk_then = [], None     # a quick D-pad press also stops a tapped walk
-        if self.busy or self.player.moving:
-            return
-        if is_key(event, CONFIRM_KEYS):
-            self.interact()
-        elif event.type == pygame.KEYDOWN and event.key == pygame.K_m and self.game.state.bag.get("Region Map"):
-            from .worldmap import WorldMap
-            self.game.push(WorldMap(self.game))
-        elif is_key(event, CANCEL_KEYS) or (event.type == pygame.KEYDOWN and event.key == pygame.K_m):
-            from .menus import PauseMenu
-            self.game.push(PauseMenu(self.game))
-
-    def try_wander(self, n, d):
-        dx, dy = DIRS[d]
-        tx, ty = n.x + dx, n.y + dy
-        hx, hy = n.spec["x"], n.spec["y"]
-        if abs(tx - hx) > 2 or abs(ty - hy) > 2:
-            return
-        if (tx, ty) in self.map.doors or self.map.tile(tx, ty) in ('"',) or not self.can_walk(n, tx, ty):
-            return
-        if (tx, ty) in ((self.follower.x, self.follower.y),):
-            return
-        for trig in self.map.spec.get("triggers", []):
-            if (tx, ty) in [tuple(t) for t in trig["tiles"]]:
-                return
-        n.speed = 2.6
-        n.start_move(d)
-
-    def held_dir(self):
-        keys = touch.pressed()
-        for d, ks in (("up", UP_KEYS), ("down", DOWN_KEYS), ("left", LEFT_KEYS), ("right", RIGHT_KEYS)):
-            if any(keys[k] for k in ks):
-                self.walk, self.walk_then = [], None     # the pad takes over from a tapped walk
-                return d
-        if self.walk:
-            return self.walk[0]
-        return None
-
-    # ------------------------------------------------------------------
-    # touch: tap a spot to walk there; tap a person, sign or item to go and use it
-    def tap(self, pos):
-        if self.busy or self.game.top is not self:
-            return
-        cx, cy = self.camera()
-        tx, ty = (pos[0] + cx) // TILE, (pos[1] + cy) // TILE
-        if self.map.tile(tx, ty) is None:
-            return
-        self.walk, self.walk_then = self.plan_walk(tx, ty)
-        self.walk_mark = (tx, ty, 0.0)
-
-    def interactable(self, x, y):
-        if any(n.visible and (n.x, n.y) == (x, y) for n in self.npcs):
-            return True
-        if (x, y) in self.map.inspect or (x, y) in self.map.signs:
-            return True
-        item = self.map.items.get((x, y))
-        return bool(item) and item[2] not in self.game.state.flags
-
-    def plan_walk(self, tx, ty):
-        """Directions to walk for a tap on tile (tx, ty), and what to do on arrival:
-        None, or (direction to face, NPC there) before interacting."""
-        p, m = self.player, self.map
-        start = (p.x, p.y)
-        interior = bool(m.spec.get("interior"))
-        exit_mat = interior and m.tile(tx, ty) == "0"
-        f = self.follower
-        if (not exit_mat and (f.x, f.y) == (tx, ty) and self.follower_creature() is not None
-                and abs(f.x - p.x) + abs(f.y - p.y) == 1):
-            return [], (next(d for d, v in DIRS.items() if v == (f.x - p.x, f.y - p.y)), None)
-
-        def passable(x, y):
-            if interior and m.tile(x, y) == "0" and (x, y) != (tx, ty):
-                return False         # don't leave the building on the way
-            return self.can_walk(p, x, y)
-
-        dist, prev = {start: 0}, {start: None}
-        queue = deque([start])
-        while queue:
-            cur = queue.popleft()
-            for d, (dx, dy) in DIRS.items():
-                nxt = (cur[0] + dx, cur[1] + dy)
-                if nxt not in dist and passable(*nxt):
-                    dist[nxt], prev[nxt] = dist[cur] + 1, (cur, d)
-                    queue.append(nxt)
-
-        def route(goal):
-            out = []
-            while prev[goal] is not None:
-                goal, d = prev[goal]
-                out.append(d)
-            return out[::-1]
-
-        goals = []    # (tile to stand on, direction to face or None, steps after it)
-        npc = next((n for n in self.npcs if n.visible and (n.x, n.y) == (tx, ty)), None)
-        if exit_mat:
-            if (tx, ty) == start:
-                goals.append((start, None, ["down"]))
-            else:
-                goals.append(((tx, ty), None, []))
-        elif self.interactable(tx, ty):
-            for d, (dx, dy) in DIRS.items():
-                stand = (tx - dx, ty - dy)
-                if stand in m.counters:          # someone behind a shop counter
-                    stand = (tx - 2 * dx, ty - 2 * dy)
-                goals.append((stand, d, []))
-        elif (tx, ty) in m.doors:
-            goals.append(((tx, ty + 1), None, ["up"]))
-        elif (tx, ty) in dist:
-            extra = []
-            ch = m.tile(tx, ty)
-            if ch.isdigit() and ch != "0":       # a way out at the edge of the map
-                extra = (["left"] if tx == 0 else ["right"] if tx == m.w - 1 else
-                         ["up"] if ty == 0 else ["down"] if ty == m.h - 1 else [])
-            goals.append(((tx, ty), None, extra))
-        reachable = [g for g in goals if g[0] in dist]
-        if reachable:
-            stand, face, extra = min(reachable, key=lambda g: dist[g[0]])
-            return route(stand) + extra, ((face, npc) if face else None)
-        # out of reach (water, a wall...): get as close as possible
-        best = min(dist, key=lambda t: (abs(t[0] - tx) + abs(t[1] - ty), dist[t]))
-        return route(best), None
-
-    def end_walk(self):
-        """A tapped walk has arrived: turn to what was tapped and use it."""
-        face, npc = self.walk_then
-        self.walk_then = None
         p = self.player
-        if npc is not None and npc.visible and abs(npc.x - p.x) + abs(npc.y - p.y) == 1:
-            face = next(d for d, v in DIRS.items() if v == (npc.x - p.x, npc.y - p.y))
-        p.dir = face
-        self.interact()
+        if a == "a":
+            if not p.moving:
+                self.interact()
+        elif a == "menu":
+            from .menu import MainMenu
+            self.sfx("menu")
+            self.game.push(MainMenu(self.game))
+        elif a == "map":
+            self.open_map()
+        elif a == "journal":
+            from .journal import Journal
+            self.sfx("menu")
+            self.game.push(Journal(self.game))
+        elif a == "team":
+            from .menu import TeamScreen
+            self.sfx("menu")
+            self.game.push(TeamScreen(self.game), lambda r: self.new_leader())
+        elif a == "bag":
+            from .bag import BagScreen
+            self.sfx("menu")
+            self.game.push(BagScreen(self.game))
+        elif a == "call":
+            if not p.moving:
+                self.pet_partner()
+        elif a == "r":
+            self.next_tracked()
+        elif a == "l":
+            settings.opt["minimap"] = not settings.opt["minimap"]
+            self.sfx("move")
 
+    def release(self, a):
+        pass
+
+    def tap(self, pos):
+        if super().tap(pos):
+            return True
+        if self.script or not self.ready:
+            return True
+        cx, cy = self.view_at
+        x, y = (pos[0] + cx) // TILE, (pos[1] + cy) // TILE
+        if self.who_at(x, y + 1) and not self.who_at(x, y):
+            y += 1                            # tapped on the head
+        p = self.player
+        if (x, y) == (p.x, p.y):
+            self.interact()
+            return True
+        if abs(p.x - x) + abs(p.y - y) == 1 and (self.who_at(x, y) or self.area.map.is_solid(x, y) or (x, y) in self.prop_tiles):
+            p.face(x, y)
+            self.interact()
+            return True
+        solid = self.area.map.is_solid(x, y) or self.who_at(x, y)
+        path = self.area.map.path((p.x, p.y), (x, y), 2600, set(self.prop_tiles) | set(self.taken_tiles), near=bool(solid))
+        if path:
+            self.tap_goal = (path, (x, y) if solid else None)
+            self.sfx("blip")
+        return True
+
+    def next_tracked(self):
+        act = [q for q, s in self.teller.active()]
+        if len(act) > 1:
+            ids = [q.id for q in act]
+            i = ids.index(self.state.tracked) if self.state.tracked in ids else -1
+            order = sorted(ids)
+            i = order.index(self.state.tracked) if self.state.tracked in order else -1
+            self.state.tracked = order[(i + 1) % len(order)]
+            self.sfx("move")
+            self.track_t = 0.0
+
+    def open_map(self, mode="look"):
+        if not self.state.count("Lirien Map") and not self.state.has("map"):
+            self.say_quick("You have no map yet.")
+            return
+        from .worldmap import WorldMap
+        self.sfx("map")
+        self.game.push(WorldMap(self.game, mode))
+
+    # ------------------------------------------------------------------ time
     def update(self, dt):
         super().update(dt)
-        st = self.game.state
-        if self.banner_t > 0:
-            self.banner_t -= dt
-        for t in list(self.timers):
-            t[0] -= dt
-            if t[0] <= 0:
-                self.timers.remove(t)
-                t[1]()
-        # NPC movement
-        for n in self.npcs:
-            if not n.visible:
-                continue
-            if n.update(dt):
-                pass
-            if not n.moving and n.path:
-                d = n.path.pop(0)
-                dx, dy = DIRS[d]
-                n.start_move(d)
-            elif not n.moving and n.path_done:
-                cb, n.path_done = n.path_done, None
-                cb()
-            elif not n.moving and n.spec.get("wander") and not self.busy:
-                n.wander_t -= dt
-                if n.wander_t <= 0:
-                    n.wander_t = random.uniform(1.5, 4.5)
-                    d = random.choice(list(DIRS))
-                    n.dir = d
-                    if random.random() < 0.55:
-                        self.try_wander(n, d)
-        # player
-        p = self.player
-        arrived = p.update(dt)
-        if arrived:
-            st.x, st.y = p.x, p.y
-            if not p.path and not self.busy:
-                self.on_step()
-        if not p.moving and p.path:
-            d = p.path.pop(0)
-            p.start_move(d)
-        elif not p.moving and p.path_done:
-            cb, p.path_done = p.path_done, None
-            cb()
-        self.update_follower(dt)
-        self.update_fx(dt)
-        if self.script:
-            self.script.update()
-            if self.script.done:
-                self.script = None
-                self.refresh_npcs()
-                if self.pending_scripts:
-                    self.run_script(self.pending_scripts.pop(0))
-        if (self.walk or self.walk_then) and (self.busy or self.game.top is not self):
-            self.walk, self.walk_then = [], None
-        if not self.busy and not p.moving and self.game.top is self:
-            self.input_move(dt)
-            if self.walk_then and not self.walk and not p.moving and not self.busy and self.game.top is self:
-                self.end_walk()
-        if self.walk_mark:
-            x, y, mt = self.walk_mark
-            self.walk_mark = (x, y, mt + dt) if mt + dt < 0.6 else None
-        st.dir = p.dir
+        st = self.game.stack
+        i = st.index(self) if self in st else 0
+        if any(s.opaque for s in st[i + 1:]):
+            return
+        self.dt = dt
+        top = self.game.top is self
+        self.area.map.update(dt)
+        self.occupied()
+        if self.script is None and self.queue and top:
+            self.script = self.queue.pop(0)
+        if self.script is not None:
+            self.run_step()
+        elif top and self.ready:
+            self.control(dt)
+        self.player.update(dt, self)
+        if self.partner:
+            self.partner.update(dt, self)
+        if self.friend:
+            self.friend.update(dt, self)
+        for a in list(self.people.values()) + list(self.extras.values()):
+            a.update(dt, self)
+        self.quiet_t = max(0.0, self.quiet_t - dt)
+        self.quiet = bool(self.script) or self.quiet_t > 0 or not top
+        for w in list(self.wilds):
+            w.update(dt, self)
+        self.life(dt, top)
+        self.update_draw(dt)
 
-    def update_fx(self, dt):
-        cam = self.camera()
-        self.ambient.update(dt, cam)
-        self.update_weather()
-        self.weather_fx.update(dt)
-        self.smoke_t -= dt
-        if self.smoke_t <= 0:
-            self.smoke_t = 0.32
-            for (x, y) in self.chimneys:
-                if cam[0] - 60 < x < cam[0] + SCREEN_W + 60 and cam[1] - 120 < y < cam[1] + SCREEN_H + 60:
-                    self.ambient.smoke(x, y)
-        # now and then a patch of tall grass rustles: something is hiding in there
-        for k in list(self.rustle):
-            self.rustle[k] -= dt
-            if self.rustle[k] <= 0:
-                del self.rustle[k]
-        self.rustle_t -= dt
-        if self.rustle_t <= 0:
-            self.rustle_t = random.uniform(1.2, 3.0)
-            p = self.player
-            for _ in range(8):
-                x, y = p.x + random.randint(-7, 7), p.y + random.randint(-5, 5)
-                if self.map.tile(x, y) == '"' and (x, y) != (p.x, p.y) and self.map.spec.get("encounters"):
-                    self.rustle[(x, y)] = 0.7
-                    self.ambient.burst("grass", x * TILE + TILE / 2, y * TILE + 10, 3)
-                    break
-        p = self.player
-        if p.moving and p.progress < 0.05 and getattr(self, "_last_step", None) != (p.x, p.y):
-            self._last_step = (p.x, p.y)
-            ch = self.map.tile(p.x, p.y)
-            foot = (p.px + TILE / 2, p.py + TILE - 4)
-            if ch == '"':
-                self.ambient.burst("grass", p.x * TILE + TILE / 2, p.y * TILE + TILE - 6, 5)
-            elif p.speed > 6:
-                self.ambient.burst("snowpuff" if self.map.theme in ("snow", "summit") else "dust", *foot, n=3)
+    def run_script(self, gen):
+        """Starts a scene of the story (or lets it wait for the present one)."""
+        if self.script is None:
+            self.script = gen
+            self.player.path = []
+            self.tap_goal = None
+        else:
+            self.queue.append(gen)
 
-    def input_move(self, dt):
+    def run_step(self):
+        try:
+            next(self.script)
+        except StopIteration:
+            self.script = None
+            self.scene_music, m = None, self.scene_music
+            if m:
+                self.play_music()
+            self.cam_goal = None
+            self.dark_goal = 0.0
+            self.quiet_t = max(self.quiet_t, 1.2)
+            if self.ready and not self.queue:
+                self.teller.on_step()
+
+    def life(self, dt, top):
+        """Clock, weather, wild ones, events."""
+        st = self.state
+        self.spawn_t -= dt
+        if self.spawn_t <= 0:
+            self.spawn_t = SPAWN_EVERY
+            if top and not self.script:
+                self.spawn_wilds()
+            self.look_at_sky()
+            ph = st.phase
+            if ph != self.last_phase:
+                self.last_phase = ph
+                self.refresh_people()
+                self.teller.on_step()
+            day = clock.day_number(st.clock)
+            if day != self.last_day:
+                self.last_day = day
+                self.season_check()
+                self.living.new_day()
+                self.refresh_people()
+        self.living.update(dt)
+
+    # ------------------------------------------------------------------ walking
+    def control(self, dt):
         p = self.player
-        d = self.held_dir()
+        self.turn_t = max(0.0, self.turn_t - dt)
+        if p.moving:
+            self.stood = 0.0
+            return
+        p.sneaking = touch.held("b") and not p.boat
+        d = next((a for a in self.order if touch.held(a)), None)
+        for a in list(self.order):
+            if not touch.held(a) and a != d:
+                self.order.remove(a)
         if d is None:
-            self.turn_timer = 0
+            if self.tap_goal:
+                self.walk_tap()
+                return
+            self.stood += dt
             return
-        if d != p.dir and self.turn_timer <= 0:
+        if p.pose:
+            p.pose = None
+        if p.dir != d and self.stood > 0.1:
             p.dir = d
-            self.turn_timer = 0.09
+            self.stood = 0.0
+            self.turn_t = 0.075
             return
-        if self.turn_timer > 0:
-            self.turn_timer -= dt
-            if self.turn_timer > 0:
+        if self.turn_t > 0:
+            return
+        self.try_step(d)
+
+    def walk_tap(self):
+        p = self.player
+        path, use = self.tap_goal
+        if not path:
+            self.tap_goal = None
+            if use:
+                p.face(*use)
+                self.interact()
+            return
+        nx, ny = path[0]
+        if abs(nx - p.x) + abs(ny - p.y) != 1:
+            self.tap_goal = None
+            return
+        from ..actors import toward
+        old = (p.x, p.y)
+        self.try_step(toward(p.x, p.y, nx, ny), len(path) > 4)
+        if (p.x, p.y) == old:
+            self.tap_goal = None
+        else:
+            path.pop(0)
+
+    def step_time(self, force_run=False):
+        p = self.player
+        if p.boat:
+            return 0.13
+        if p.sneaking:
+            return SNEAK
+        run = touch.held("run") or touch.run
+        if run != settings.opt["auto_run"] or force_run:
+            if self.area.kind == "room":
+                return 0.15
+            return RUN * (0.76 if self.state.count("Swift Boots") else 1.0)
+        return WALK
+
+    def try_step(self, d, force_run=False):
+        p, m = self.player, self.area.map
+        out = self.area.leave(p.x, p.y, d)
+        if out:
+            self.go_through(out)
+            return
+        nx, ny = p.x + DIRS[d][0], p.y + DIRS[d][1]
+        p.dir = d
+        for w in self.wilds:
+            if (w.x, w.y) == (nx, ny) or w.moving and (w.px, w.py) == (nx, ny):
+                self.contact(w, True)
                 return
-        p.speed = 8.5 if touch.running() else 4.6
-        dx, dy = DIRS[d]
-        nx, ny = p.x + dx, p.y + dy
-        if self.map.tile(nx, ny) is None:
-            ch = self.map.tile(p.x, p.y)
-            if ch and ch.isdigit():
-                self.warp(ch)
+        if self.blocked_by(nx, ny, p):
+            self.bump()
+            return
+        if p.boat:
+            if m.can_step(p.x, p.y, nx, ny, True):
+                ashore = not m.is_water(nx, ny)
+                self.depart(d, 0.13)
+                if ashore:
+                    p.boat = p.swim = False
+                    self.sfx("splash")
+                    self.new_leader()
+                    self.new_friend()
             else:
-                self.walk, self.walk_then = [], None
+                self.bump()
             return
-        if (nx, ny) in self.map.doors and d == "up":
-            self.door(self.map.doors[(nx, ny)])
-            return
-        if self.map.spec.get("interior") and d == "down" and self.map.tile(p.x, p.y) == "0":
-            self.warp("0")
-            return
-        if self.can_walk(p, nx, ny):
-            p.start_move(d)
-            if self.walk and self.walk[0] == d:
-                self.walk.pop(0)
+        if m.can_step(p.x, p.y, nx, ny):
+            self.depart(d, self.step_time(force_run))
+        elif m.is_water(nx, ny) and self.state.count("Skiff") and m.top_at(nx, ny) in (0, 15) and self.area.kind == "world":
+            p.boat = p.swim = True
+            self.partner = self.friend = None
+            self.sfx("splash")
+            self.depart(d, 0.2)
         else:
-            if self.walk:                       # something stepped into the tapped route
-                self.walk, self.walk_then = [], None
-                return
-            if self.bump_t <= 0:
-                self.game.sfx("bump")
-                self.bump_t = 0.3
-        self.bump_t -= dt
+            self.bump()
 
-    bump_t = 0.0
-
-    # ------------------------------------------------------------------
-    def on_step(self):
-        st = self.game.state
+    def depart(self, d, time):
         p = self.player
-        if self.map.spec.get("interior") and self.map.tile(p.x, p.y) == "0":
-            self.warp("0")
+        p.step(d, time)
+        self.foot(p)
+
+    def bump(self):
+        if self.stood == 0.0 and self.turn_t <= 0:
+            self.turn_t = 0.28
+            self.sfx("bump")
+        self.player.pose = None
+
+    def arrived(self):
+        """The player stands on a new tile."""
+        st, p, a = self.state, self.player, self.area
+        st.x, st.y, st.dir = p.x, p.y, p.dir
+        n = st.bump("steps")
+        lead = st.leader()
+        if lead and n % 90 == 0:
+            lead.add_bond(1)
+        if n % 64 == 0:
+            self.hatch_eggs(64)
+        if a.kind == "world":
+            d = a.enter(p.x, p.y)
+            if d:
+                self.go_in(d)
+                return
+            if n % 2 == 0 and st.explore(p.x, p.y):
+                self.fog_new.append((p.x, p.y))
+            z = a.zone(p.x, p.y)
+            if z != self.zone:
+                self.enter_zone(z)
+                self.look_at_sky()
+        elif a.kind == "deep":
+            if self.deep_step():
+                return
+        if self.teller.on_step():
             return
-        # triggers
-        for trig in self.map.spec.get("triggers", []):
-            if (p.x, p.y) in [tuple(t) for t in trig["tiles"]]:
-                if st.cond(trig.get("if"), trig.get("unless")):
-                    from .story import SCRIPTS
-                    self.run_script(SCRIPTS[trig["script"]](self, None))
+        if self.living.stepped(p.x, p.y):
+            return
+        self.check_drops(False)
+        for r in list(self.rustles):
+            if (r[0], r[1]) == (p.x, p.y):
+                self.rustles.remove(r)
+                self.surprise(r)
+                return
+        for w in self.wilds:
+            if (w.x, w.y) == (p.x, p.y) and not w.moving:
+                self.contact(w, True)
+                return
+
+    def go_in(self, d):
+        n, x, y, f, door = d
+        why = self.living.locked(n, door)
+        p = self.player
+        if why:
+            p.put(p.x, p.y + 1, "up")
+            for g in (self.partner, self.friend):
+                if g:
+                    g.reset()
+            self.sfx("no")
+            self.say_quick(why)
+            return
+        self.sfx("door" if self.area.kind == "world" and "/" in n else "stairs")
+        self.travel(n, x, y, f)
+
+    def go_through(self, out):
+        n, x, y, f = out
+        why = self.living.locked_exit(self.area.name, n)
+        if why:
+            self.say_quick(why)
+            return
+        self.sfx("door" if n == "world" and self.area.kind == "room" else "stairs")
+        self.travel(n, x, y, f)
+
+    def travel(self, n, x, y, f, kind="fade", after=None):
+        self.ready = False
+
+        def go():
+            self.load(n, x, y, f)
+
+        def done(r):
+            if after:
+                after()
+            self.teller.on_step()
+            self.autosave(True)
+        self.game.push(ui.Fade(self.game, go, kind, 0.22), done)
+
+    # ------------------------------------------------------------------ wild ones
+    def spawn_wilds(self):
+        a, m, p, st = self.area, self.area.map, self.player, self.state
+        if a.kind == "room" or a.name == "ferry" or self.living.calm_place():
+            self.wilds = []
+            return
+        keep = []
+        for w in self.wilds:
+            far = max(abs(w.x - p.x), abs(w.y - p.y))
+            if w.special or not (far > 24 or w.life < 0 and far > 13):
+                keep.append(w)
+        self.wilds = keep
+        top = MAX_WILD if a.kind == "world" else 5
+        if st.buff_on("incense"):
+            top += 3
+        if p.boat:
+            top = 5
+        rustle = a.kind == "world" and len(self.rustles) < 2 and random.random() < 0.16
+        if len(self.wilds) < top or rustle:
+            for _ in range(9):
+                x = p.x + random.choice((-1, 1)) * random.randint(6, 17)
+                y = p.y + random.choice((-1, 1)) * random.randint(4, 12)
+                if not m.inside(x, y) or self.blocked_by(x, y, None):
+                    continue
+                z = a.zone(x, y)
+                if z in PLACES:
+                    continue
+                water = m.is_water(x, y)
+                if water and (m.top_at(x, y) not in (0, 15) or not p.boat and random.random() < 0.6):
+                    continue
+                if not water and (m.is_solid(x, y) or m.top_at(x, y) in (10, 11) or m.mat_at(x, y) == land.ROAD):
+                    continue
+                grass = m.top_at(x, y) == land.GRASS
+                if a.kind == "world" and not water and not grass and random.random() < 0.45:
+                    continue
+                if rustle and grass and len([r for r in self.rustles if r]) < 2:
+                    self.rustles.append([x, y, random.uniform(14, 26)])
                     return
-        # scripts that start on any step in this map
-        for trig in self.map.spec.get("step_scripts", []):
-            if st.cond(trig.get("if"), trig.get("unless")):
-                from .story import SCRIPTS
-                self.run_script(SCRIPTS[trig["script"]](self, None))
-                return
-        # trainers
-        for n in self.npcs:
-            s = n.spec
-            if not n.visible or not s.get("trainer") or not s.get("sight") or st.has("beat_" + s["trainer"]):
-                continue
-            dx, dy = DIRS[n.dir]
-            for i in range(1, s["sight"] + 1):
-                tx, ty = n.x + dx * i, n.y + dy * i
-                if (tx, ty) == (p.x, p.y):
-                    from .story import trainer_script
-                    self.run_script(trainer_script(self, n, spotted=True))
+                if len(self.wilds) >= top:
                     return
-                if not self.map.walkable(tx, ty, st.flags) or self.occupied(tx, ty, n):
-                    break
-        st.bump("steps")
-        if st.phase == "night":
-            st.bump("night_steps")
-        if st.stat("spray_steps") > 0:
-            st.stats["spray_steps"] -= 1
-            if st.stats["spray_steps"] == 0:
-                from .story import say
-                self.run_script(iter([say("The Calm Spray wore off.")]))
-            return
-        # wild encounters
-        if self.map.tile(p.x, p.y) == '"' and self.map.spec.get("encounters") and st.party:
-            if random.random() < ENCOUNTER_RATE:
-                self.start_wild()
-
-    def start_wild(self, species=None, level=None, done=None, opts=None):
-        if species is None:
-            pick = self.pick_wild()
-            if pick is None:
+                self.add_wild(x, y, z, water)
                 return
-            species, level = pick
-        foe = Creature(species, level)
-        self.start_battle(wild=foe, done=done, opts=opts or {})
+        for r in self.rustles:
+            r[2] -= SPAWN_EVERY
+        self.rustles = [r for r in self.rustles if r[2] > 0 and max(abs(r[0] - p.x), abs(r[1] - p.y)) < 26]
 
-    def cond_ok(self, cond):
-        """Encounter conditions: 'day', 'night', 'dawn', 'dusk' or a weather kind (or a tuple of them)."""
-        if not cond:
-            return True
-        conds = cond if isinstance(cond, (tuple, list)) else (cond,)
-        ph = self.game.state.phase
-        for c in conds:
-            if c == "day" and ph in ("dawn", "day"):
-                return True
-            if c == "night" and ph in ("dusk", "night"):
-                return True
-            if c == ph or c == self.weather_kind:
-                return True
-        return False
+    def wild_zone(self, z):
+        return {"crescendo": "crescendo_in", "refrain": "refrain_in"}.get(z, z) if self.area.kind == "cave" else z
 
-    def encounter_table(self):
-        """(species, lo, hi, weight) entries that can appear right now, weights changed by weather and time."""
-        from ..data.maps import scaled_levels
-        st = self.game.state
-        out = []
-        wmods = WEATHER_SPAWN.get(self.weather_kind, {})
-        tmods = TIME_SPAWN.get(st.phase, {})
-        for e in self.map.spec.get("encounters", []):
-            sp, lo, hi, w = e[:4]
-            if len(e) > 4 and not self.cond_ok(e[4]):
-                continue
-            types = SPECIES[sp]["types"]
-            mult = max(wmods.get(t, 1.0) for t in types) * max(tmods.get(t, 1.0) for t in types)
-            lo, hi = scaled_levels(self.map.spec, lo, hi, len(st.sigils))
-            out.append((sp, lo, hi, w * mult))
-        return out
+    def make_wild(self, x, y, z, water=False, hidden=False):
+        a, st = self.area, self.state
+        return encounters.wild(st, self.wild_zone(z), a.level(x, y), st.phase, self.weather, self.seasons[a.quarter(x, y)], water, hidden, a.depth)
 
-    def pick_wild(self):
-        table = self.encounter_table()
-        if not table:
-            return None
-        total = sum(e[3] for e in table)
-        r = random.uniform(0, total)
-        for sp, lo, hi, w in table:
-            r -= w
-            if r <= 0:
-                break
-        return sp, random.randint(lo, hi)
-
-    def start_battle(self, wild=None, trainer=None, done=None, opts=None):
-        from .battle import Battle, EncounterFlash
-        opts = opts or {}
-
-        def after(result):
-            self.game.music(map_music(self.map.key))
-            st = self.game.state
-            if result == "lose" and not opts.get("can_lose"):
-                if self.script:
-                    self.script.cancel()
-                    self.script = None
-                self.pending_scripts.clear()
-                from .story import blackout
-                self.run_script(blackout(self))
-                return
-            if done:
-                done(result)
-
-        def begin():
-            opts.setdefault("weather", self.weather_kind)
-            opts.setdefault("cave", self.climate == "cave")
-            b = Battle(self.game, wild=wild, trainer=trainer, theme=self.map.spec.get("battle_theme", self.map.theme),
-                       opts=opts)
-            self.game.push(b, after)
-
-        self.game.sfx("encounter")
-        self.game.music("boss" if opts.get("boss") else "battle")
-        self.game.push(EncounterFlash(self.game), lambda r: begin())
-
-    def warp(self, digit):
-        target = self.map.spec["warps"][digit]
-        if len(target) == 4:
-            key, tx, ty, d = target
-            self.game.sfx("door")
-            self.game.push(Fade(self.game, lambda: self.load_map(key, tx, ty, d, announce=False), 0.4))
-            return
-        target_map, target_digit = target
-        p = self.player
-        mine = sorted([(y, x) for y in range(self.map.h) for x in range(self.map.w)
-                       if self.map.tile(x, y) == digit and self._edge(self.map, x, y)])
-        idx = mine.index((p.y, p.x)) if (p.y, p.x) in mine else 0
-        tm = GameMap(target_map)
-        theirs = sorted([(y, x) for y in range(tm.h) for x in range(tm.w)
-                         if tm.tile(x, y) == target_digit and self._edge(tm, x, y)])
-        ty, tx = theirs[min(idx, len(theirs) - 1)]
-        if ty == 0:
-            d = "down"
-        elif ty == tm.h - 1:
-            d = "up"
-        elif tx == 0:
-            d = "right"
-        else:
-            d = "left"
-
-        def mid():
-            self.load_map(target_map, tx, ty, d)
-
-        self.game.push(Fade(self.game, mid, 0.5))
-
-    @staticmethod
-    def _edge(m, x, y):
-        return x == 0 or y == 0 or x == m.w - 1 or y == m.h - 1
-
-    # ------------------------------------------------------------------
-    def facing(self):
-        dx, dy = DIRS[self.player.dir]
-        return self.player.x + dx, self.player.y + dy
-
-    def interact(self):
-        st = self.game.state
-        fx_, fy_ = self.facing()
-        fx, fy = fx_, fy_
-        for n in self.npcs:
-            if n.visible and (n.x, n.y) == (fx, fy):
-                self.talk(n)
-                return
-        if (fx, fy) in self.map.counters:
-            dx, dy = DIRS[self.player.dir]
-            for n in self.npcs:
-                if n.visible and (n.x, n.y) == (fx + dx, fy + dy):
-                    self.talk(n)
-                    return
-        if (fx, fy) in self.map.inspect:
-            self.inspect(self.map.inspect[(fx, fy)])
-            return
-        f = self.follower
-        c = self.follower_creature()
-        if c and (f.x, f.y) == (fx, fy) and not f.moving:
-            from .story import say
-            if f.x != self.player.x:
-                f.hface = "left" if f.x > self.player.x else "right"
-            self.ambient.burst("heart", f.px + TILE / 2, f.py - 6)
-            self.game.sfx("blip")
-            mood = ("is happy to be walking with you!", "looks at you proudly.", "nuzzles you affectionately.",
-                    "seems full of energy today!")
-            msg = "%s %s" % (c.name, random.choice(mood)) if c.hp > c.max_hp // 3 else \
-                "%s looks tired. Maybe it needs some rest..." % c.name
-            self.run_script(iter([say(msg)]))
-            return
-        if (fx, fy) in self.map.signs:
-            from .story import say
-            self.run_script(iter([say(self.map.signs[(fx, fy)])]))
-            return
-        if (fx, fy) in self.map.items:
-            item, n, flag = self.map.items[(fx, fy)]
-            if flag not in st.flags:
-                from .story import pickup
-                self.run_script(pickup(self, item, n, flag))
-                return
-        if (fx, fy) in self.map.doors and self.player.dir == "up":
-            self.door(self.map.doors[(fx, fy)])
-
-    def talk(self, n):
-        from .story import SCRIPTS, trainer_script, say
-        st = self.game.state
-        s = n.spec
-        if n.look not in ("seal", "legend") and not n.look.startswith("legend:"):
-            n.dir = OPPOSITE[self.player.dir]
-        if s.get("gift") and "gift_" + n.id not in st.flags and not s.get("trainer"):
-            from .story import gift_script
-            self.run_script(gift_script(self, n))
-        elif s.get("script"):
-            self.run_script(SCRIPTS[s["script"]](self, n))
-        elif s.get("trainer") and not st.has("beat_" + s["trainer"]):
-            self.run_script(trainer_script(self, n, spotted=False))
-        elif s.get("trainer"):
-            self.run_script(iter([say(s.get("after", "..."), TRAINERS[s["trainer"]]["name"])]))
-        else:
-            t = s.get("text", "...")
-            if isinstance(t, list):
-                for cond, msg in t:
-                    if cond is None or st.has(cond):
-                        t = msg
-                        break
-            self.run_script(iter([say(t)]))
-
-    def door(self, door):
-        kind, extra, index = door
-        key = "in:%s:%d" % (self.map.key, index)
-        if key not in MAPS:
-            from .story import door_script
-            self.run_script(door_script(self, kind, extra))
-            return
-        if extra == "eclipse_tower" and not self.game.state.has("beat_lyra"):
-            from .story import say
-            self.run_script(iter([say("A shimmering purple barrier seals the doors of the Eclipse Tower.\n"
-                                      "Maybe a Warden's power could break through it...")]))
-            return
-        ex, ey = MAPS[key]["interior"]["entry"]
-        self.game.sfx("door")
-        self.game.push(Fade(self.game, lambda: self.load_map(key, ex, ey, "up", announce=False), 0.4))
-
-    def inspect(self, what):
-        from .story import say, SCRIPTS
-        st = self.game.state
-        if isinstance(what, list):
-            for cond, msg in what:
-                if cond is None or st.has(cond):
-                    what = msg
-                    break
-        if isinstance(what, str) and what.startswith("script:"):
-            self.run_script(SCRIPTS[what[7:]](self, None))
-        else:
-            self.run_script(iter([say(what)]))
-
-    # ------------------------------------------------------------------
-    def camera(self):
-        mw, mh = self.map.w * TILE, self.map.h * TILE
-        p = self.player
-        if mw <= SCREEN_W:
-            cx = (mw - SCREEN_W) // 2
-        else:
-            cx = int(min(max(p.px + TILE / 2 - SCREEN_W / 2, 0), mw - SCREEN_W))
-        if mh <= SCREEN_H:
-            cy = (mh - SCREEN_H) // 2
-        else:
-            cy = int(min(max(p.py + TILE / 2 - SCREEN_H / 2, 0), mh - SCREEN_H))
-        return cx, cy
-
-    def draw(self, surf):
-        surf.fill((14, 14, 22))
-        m = self.map
-        cx, cy = self.camera()
-        t = self.t
-        theme = m.theme
-        surf.blit(self.ground, (-cx, -cy))
-        x0, y0 = max(0, cx // TILE), max(0, cy // TILE)
-        x1, y1 = min(m.w, (cx + SCREEN_W) // TILE + 2), min(m.h, (cy + SCREEN_H) // TILE + 2)
-        flags = self.game.state.flags
-        # animated ground: swaying grass and flowers, glinting water
-        for y in range(y0, y1):
-            row = m.rows[y]
-            for x in range(x0, x1):
-                ch = row[x]
-                if ch == '"':
-                    fr = int(t * 1.6 - x * 0.35 + y * 0.1) % 2
-                    jx = 0
-                    if (x, y) in self.rustle:
-                        fr = int(t * 14) % 2
-                        jx = int(math.sin(t * 40) * 2)
-                    surf.blit(world_art.grass_blades(theme, m.variants[y][x], fr), (x * TILE - cx + jx, y * TILE - cy))
-                elif ch == "f":
-                    fr = int(t * 1.2 + x * 0.5) % 2
-                    surf.blit(world_art.flowers(theme, m.variants[y][x], fr), (x * TILE - cx, y * TILE - cy))
-        for (gx, gy, kind, ph) in m.glints:
-            sx, sy = gx - cx, gy - cy
-            if -16 < sx < SCREEN_W and -16 < sy < SCREEN_H:
-                k = int(t * 2.2 + ph * 3)
-                if k % 4 != 3 or kind == "void":
-                    surf.blit(world_art.glint(kind, int(t * 6 + ph)), (sx - 8, sy - 3))
-        # depth-sorted sprites
-        drawables = []
-        view = pygame.Rect(cx - 96, cy - 64, SCREEN_W + 192, SCREEN_H + 160)
-        for o in m.objects:
-            sort_y, kind, prm = o
-            if sort_y < view.top or sort_y > view.bottom + 96:
-                continue
-            drawables.append((sort_y, 0, kind, prm))
-        for a in [n for n in self.npcs if n.visible] + [self.player]:
-            drawables.append((a.py + TILE, 1, "actor", a))
-        f = self.follower
-        if self.follower_creature() is not None:
-            drawables.append((f.py + TILE - 0.5, 1, "follower", f))
-        drawables.sort(key=lambda d: (d[0], d[1]))
-        if self.walk_mark:
-            mx, my, mt = self.walk_mark
-            k = 1 - mt / 0.6
-            rw, rh = int(30 - 10 * k), int(14 - 5 * k)
-            ring = pygame.Surface((rw + 4, rh + 4), pygame.SRCALPHA)
-            pygame.draw.ellipse(ring, (255, 244, 170, int(230 * k)), ring.get_rect(), 3)
-            surf.blit(ring, (mx * TILE + TILE // 2 - rw // 2 - 2 - cx, my * TILE + TILE - 10 - rh // 2 - 2 - cy))
-        lights = []
-        fnt = font(20, True)
-        frame = int(t * 3) % 4
-        for sort_y, _, kind, prm in drawables:
-            if kind == "actor":
-                self.draw_actor(surf, prm, cx, cy)
-            elif kind == "follower":
-                self.draw_follower(surf, prm, cx, cy)
-            elif kind == "tree":
-                x, y, v = prm
-                img = world_art.tree(theme, v)
-                sx = x * TILE + TILE // 2 - img.get_width() // 2 - cx
-                if -img.get_width() < sx < SCREEN_W:
-                    surf.blit(img, (sx, (y + 1) * TILE - img.get_height() + 2 - cy))
-            elif kind == "building":
-                bx, by, bkind, style = prm
-                img, _ = world_art.building(bkind, theme, style, fnt)
-                ox, oy = world_art.building_offset(bkind)
-                surf.blit(img, (bx * TILE + ox - cx, by * TILE + oy - cy))
-                bw, bh = world_art.BUILD_SIZE[bkind]
-                for spot in world_art.window_spots(bkind, bw, bh, style):
-                    lk = spot[2] if len(spot) > 2 else "window"
-                    lights.append((bx * TILE + spot[0] - cx, by * TILE + spot[1] - cy, lk, bx + spot[0]))
-            elif kind == "prop":
-                pk, x, y, fw, fh, var = prm
-                if pk == "iwindow":
-                    var = {"day": 0, "dawn": 1, "dusk": 2, "night": 3}.get(self.game.state.phase, 0)
-                img = world_art.prop(pk, theme, int(t * 6), var)
-                surf.blit(img, ((x + fw / 2) * TILE - img.get_width() // 2 - cx, (y + fh) * TILE - img.get_height() - cy))
-                if pk in LIGHT_PROPS:
-                    gx = (x + fw / 2) * TILE - cx
-                    gy = (y + fh) * TILE - cy - LIGHT_PROPS[pk][0]
-                    lights.append((gx, gy, pk, x))
-            elif kind == "fence":
-                x, y = prm
-                img = world_art.prop("fence", theme, 0, world_art.fence_var(m, x, y))
-                surf.blit(img, (x * TILE - cx, (y + 1) * TILE - img.get_height() - cy))
-            elif kind == "tileprop":
-                x, y, ch, v = prm
-                pk = {"h": "hedge", "b": "barrel", "x": "crate", "r": "rock", "c": "crystal", "s": "sign"}[ch]
-                img = world_art.prop(pk, theme, frame if pk == "crystal" and (x + y) % 3 == int(t) % 3 else 1,
-                                     v if pk in ("hedge", "crate") else 0)
-                surf.blit(img, (x * TILE + TILE // 2 - img.get_width() // 2 - cx,
-                                (y + 1) * TILE - img.get_height() - cy))
-            elif kind == "item":
-                x, y = prm
-                item = m.items.get((x, y))
-                if item and item[2] not in flags:
-                    bob = int(abs(math.sin(t * 2.5 + x)) * 4)
-                    sh = pygame.Surface((18, 6), pygame.SRCALPHA)
-                    pygame.draw.ellipse(sh, (0, 0, 0, 60), sh.get_rect())
-                    surf.blit(sh, (x * TILE + 7 - cx, y * TILE + 22 - cy))
-                    surf.blit(sprites.orb((60, 200, 190), 20), (x * TILE + 6 - cx, y * TILE + 6 - bob - cy))
-                    if int(t * 2 + x) % 3 == 0:
-                        gx, gy = x * TILE + 20 - cx, y * TILE + 6 - bob - cy
-                        pygame.draw.line(surf, (255, 255, 255), (gx - 3, gy), (gx + 3, gy))
-                        pygame.draw.line(surf, (255, 255, 255), (gx, gy - 3), (gx, gy + 3))
-        self.ambient.draw_world(surf, (cx, cy))
-        self.ambient.draw_clouds(surf, (cx, cy))
-        p = self.player
-        fx.draw_light(surf, theme, (int(p.px - cx + TILE / 2), int(p.py - cy + TILE / 2)), t)
-        st = self.game.state
-        dark = clock.darkness(st.clock) if self.outdoors else 0.0
-        if self.outdoors:
-            if self.weather_kind in ("rain", "storm", "fog", "snow", "sand", "ash"):
-                dark = min(0.75, dark + 0.08)
-            fx.daylight(surf, dark, clock.tint(st.clock), clock.sky_glow(st.clock) * 0.7)
-        for gx, gy, kind, seed in lights:
-            power = LIGHT_PROPS.get(kind, (0, 1.0, 0.0))[2]
-            k = max(power, min(1.0, dark * 1.8)) if kind not in WINDOW_LIKE else min(1.0, max(0.0, dark - 0.15) * 2.2)
-            if k <= 0.02:
-                continue
-            flick = 0.85 + 0.15 * math.sin(t * 9 + seed) if kind in ("campfire", "torch") else 1.0
-            col, rad = LIGHT_COLORS.get(kind, ((120, 80, 26), 46))
-            g = fx.glow(rad, tuple(int(c * k * flick) for c in col))
-            surf.blit(g, (gx - rad, gy - rad), special_flags=pygame.BLEND_RGB_ADD)
-        if self.outdoors:
-            self.weather_fx.draw(surf, dark)
-        cond_badge(surf, SCREEN_W - 12, 12, self.weather_kind if self.outdoors else "none", st.phase,
-                   clock.clock_text(st.clock))
-        if self.banner_t > 0:
-            a = min(1, self.banner_t * 2, (2.5 - self.banner_t) * 4)
-            w = font(30, True).size(m.name)[0] + 40
-            r = pygame.Rect(16, int(-50 + 66 * a), w, 46)
-            panel(surf, r, fill=(44, 52, 74), border=(240, 214, 120), width=3)
-            text(surf, m.name, (r.x + 20, r.y + 12), 30, TEXT_LIGHT, bold=True)
-
-    def draw_actor(self, surf, a, cx, cy):
-        m = self.map
-        img = sprites.person(a.look, a.dir, a.frame())
-        ox = (TILE - img.get_width()) // 2
-        oy = TILE - img.get_height() - 4
-        bob = 0
-        if a.look == "legend" or a.look.startswith("legend:"):
-            bob = int(math.sin(self.t * 3) * 3)
-        elif not a.moving and a.look not in ("seal",):
-            bob = 0
-        surf.blit(img, (a.px - cx + ox, a.py - cy + oy + bob))
-        if m.tile(a.x, a.y) == '"' and not a.moving:
-            fr = int(self.t * 1.6 - a.x * 0.35 + a.y * 0.1) % 2
-            surf.blit(world_art.grass_overlay(m.theme, fr), (a.px - cx, a.py - cy + TILE // 2))
-        if a.exclaim > 0:
-            e = sprites.exclaim()
-            surf.blit(e, (a.px - cx + 8, a.py - cy - 26))
-
-    def draw_follower(self, surf, f, cx, cy):
-        c = self.follower_creature()
+    def add_wild(self, x, y, z, water=False, c=None, mood=None):
+        c = c or self.make_wild(x, y, z, water)
         if c is None:
+            return None
+        w = Wild(x, y, c, mood or encounters.mood(c, self.state.phase), water)
+        self.wilds.append(w)
+        self.state.see(c.species, c.rare, z)
+        self.living.saw(w)
+        return w
+
+    def surprise(self, r):
+        """Something jumps out of the rustling grass."""
+        z = self.area.zone(r[0], r[1])
+        if random.random() < 0.22:
+            self.living.found_in_grass()
             return
-        if f.dir in ("left", "right"):
-            f.hface = f.dir
-        size = 64
-        img = sprites.creature(c.species, size, flip=(f.hface == "right"))
-        hop = abs(math.sin(f.anim * math.pi)) * 5 if f.moving else abs(math.sin(self.t * 2.2)) * 1.5
-        cxp, fy, fw, floating = sprites.footprint(c.species)
-        base_y = f.py + TILE - 3 - cy
-        if floating:
-            hop += 6 + math.sin(self.t * 2.5) * 3
-        sw = max(14, int(fw * size * 0.7))
-        sh = pygame.Surface((sw, 8), pygame.SRCALPHA)
-        pygame.draw.ellipse(sh, (0, 0, 0, 60), sh.get_rect())
-        surf.blit(sh, (f.px - cx + TILE / 2 - sw / 2, base_y - 5))
-        x = f.px - cx + TILE / 2 - (cxp if f.hface != "right" else 1 - cxp) * size
-        y = base_y - fy * size - hop
-        surf.blit(img, (x, y))
-        if self.map.tile(f.x, f.y) == '"' and not f.moving:
-            fr = int(self.t * 1.6 - f.x * 0.35 + f.y * 0.1) % 2
-            surf.blit(world_art.grass_overlay(self.map.theme, fr), (f.px - cx, f.py - cy + TILE // 2))
+        c = self.make_wild(r[0], r[1], z, hidden=True)
+        if c:
+            self.state.see(c.species, c.rare, z)
+            self.fight_wild([c], None)
+
+    def contact(self, w, mine):
+        """Player and wild Wildling meet. mine: the player walked into it."""
+        if self.script or self.quiet and not mine or not self.ready:
+            return
+        if w.special:
+            w.special(w)
+            return
+        p = self.player
+        first = None
+        if mine and (w.asleep or w.behind(p) and not w.alert):
+            first = "us"
+        elif not mine and OPPOSITE[p.dir] != w.dir and not (p.dir == OPPOSITE[w.dir]):
+            first = "them"
+        group = [w.c]
+        for o in self.wilds:
+            if o is not w and not o.special and abs(o.x - w.x) + abs(o.y - w.y) <= 3 and len(group) < 2 and o.water == w.water:
+                group.append(o.c)
+        self.fight_wild(group, w, first)
+
+    def fight_wild(self, group, w=None, first=None):
+        st = self.state
+        two = bool(st.companion) or len(st.party) > 1 and encounters.progress(st) >= 1 and random.random() < 0.3 and sum(not c.fainted for c in st.party) > 1
+        if two and len(group) < 2 and random.random() < 0.6:
+            z = self.area.zone(self.player.x, self.player.y)
+            c = self.make_wild(self.player.x, self.player.y, z, bool(w and w.water))
+            if c:
+                group.append(c)
+                st.see(c.species, c.rare, z)
+        if not two:
+            group = group[:1]
+        foes = [encounters.Team("", group, wild=True)]
+        size = (2 if two else 1, len(group))
+
+        def done(r):
+            self.after_wild(r, w, group)
+        rare = any(c.rare for c in group)
+        self.fight(foes, [st.companion] if st.companion else (), done, size=size, kind="wild", music="battle_rare" if rare else "battle", first=first, wild=True)
+
+    def fight(self, foes, friends=(), done=None, size=None, kind="trainer", backdrop=None, music="duel", before=(), after=None, coins=None, wild=False, story=False, **kw):
+        """Puts a battle on the screen; done(result) is called afterwards."""
+        from .battle import BattleScene
+        st, p, a = self.state, self.player, self.area
+        light = self.daylight() if a.outdoor else (255, 255, 255)
+        terrain = {"forest": "forest"}.get(a.zone(p.x, p.y), "meadow") if a.kind == "world" else "cave"
+        if not wild:
+            kw.setdefault("coins", encounters.prize(foes, st) if coins is None else coins)
+        b = encounters.build(st, foes, friends, size, kind, self.weather, terrain, **kw)
+        self.battle = b
+        first_new = [t for t in foes for m in t.members]
+        for t in foes:
+            for m in t.members[:b.size[1]]:
+                if not wild:
+                    st.see(m.species, m.rare)
+
+        def end(r):
+            self.after_battle(b, r)
+            if done:
+                done(r)
+        name = backdrop or a.backdrop(p.x, p.y, self.seasons)
+        place = a.zone(p.x, p.y)
+        sc = BattleScene(self.game, b, end, name, light, music, before=before, after=after, place=place)
+        self.sfx("encounter")
+        self.game.music(music)
+        gx, gy = p.pixel()
+        cx, cy = self.view_at
+        self.player.path = []
+        self.tap_goal = None
+        self.game.push(ui.Fade(self.game, lambda: self.game.stack.insert(self.game.stack.index(self) + 1, sc), "battle", 0.42, focus=(int(gx - cx), int(gy - cy) - 24)))
+        return first_new
+
+    def after_battle(self, b, r):
+        st = self.state
+        st.harmony = b.gauge[0]
+        st.bump("battles")
+        st.bump("wins" if r in ("win", "caught") else "losses" if r == "lose" else "runs")
+        for k in ("combos", "crits", "cres"):
+            st.bump(k, b.stats[k])
+        st.records["max_dmg"] = max(st.records.get("max_dmg", 0), b.stats["max_dmg"])
+        for c in b.fell:
+            st.bump("beaten")
+        if len(b.teams[0]) > 1:
+            st.bump("duo_battles")
+        self.new_kin(b)
+        self.play_music()
+        self.occupied()
+        self.living.after_battle(b, r)
+        self.grown = [c for c in st.party if b.levels.get(c.uid)] if isinstance(b.levels, dict) else []
+        if r != "lose" and self.grown:
+            self.run_script(self.evolutions(list(self.grown)))
+        if "retire" in st.rules:
+            for c in [c for c in st.party if c.fainted]:
+                if len(st.party) > 1:
+                    st.party.remove(c)
+                    c.heal_full()
+                    c.mark = c.mark or "retired"
+                    st.box.append(c)
+                    self.game.toast("%s retires" % c.name, "The rules of your challenge.", "undo", "window")
+        self.new_leader()
+
+    def new_kin(self, b):
+        """Wildlings that fight side by side grow closer."""
+        st = self.state
+        me = next((t for t in b.teams[0] if t.human), None)
+        ids = sorted(str(c.uid) for c in st.party if me and c.uid in me.met)
+        for i, x in enumerate(ids):
+            for y in ids[i + 1:]:
+                k = x + "|" + y
+                st.kin[k] = st.kin.get(k, 0) + 1
+
+    def evolutions(self, grown):
+        from .evolve import Evolve
+        from ..script import Stage
+        s = Stage(self)
+        for c in grown:
+            for _ in range(2):
+                t = c.evolve_target(self.state.phase, self.weather, self.zone)
+                if not t:
+                    break
+                ok = yield from s.scene(Evolve(self.game, c, t))
+                if not ok:
+                    break
+        self.new_leader()
+
+    def after_wild(self, r, w, group):
+        if w in self.wilds and r in ("win", "caught"):
+            self.wilds.remove(w)
+        elif w in self.wilds:
+            w.tired, w.alert, w.life = 8.0, 0.0, min(w.life, 20)
+        self.wilds = [o for o in self.wilds if o is w or o.c not in group]
+        self.quiet_t = 2.2
+        b = self.battle
+        if r == "lose":
+            self.run_script(self.faint())
+            return
+        got = b.caught if isinstance(b.caught, list) else [b.caught] if b.caught else []
+        if got:
+            self.run_script(self.new_friends(got))
+        if r == "win":
+            self.living.loot(b)
+
+    def new_friends(self, got):
+        from ..script import Stage
+        s = Stage(self)
+        for c in got:
+            first = not self.state.caught(c.species)
+            c.met = None
+            self.state.bump("caught")
+            if c.rare:
+                self.state.bump("rares")
+            if first:
+                from .dex import DexNew
+                self.state.add_creature(c, self.place_name())
+                yield from s.scene(DexNew(self.game, c))
+            else:
+                self.state.add_creature(c, self.place_name())
+            i = yield from s.tell("Would you like to give *%s* a name of its own?" % c.species, choices=["Yes", "No"], cancel=1)
+            if i == 0:
+                from .entry import TextEntry
+                n = yield from s.scene(TextEntry(self.game, "Name for %s" % c.species, "", 12, True))
+                if n:
+                    c.nickname = n
+            if c in self.state.box:
+                yield from s.tell("Your team is full. *%s* waits for you in the nestbox of every Haven." % c.name)
+        self.new_leader()
+        self.living.caught(got)
+        self.autosave()
+
+    def faint(self):
+        """The whole team is exhausted: back to the last Haven."""
+        from ..script import Stage
+        s = Stage(self)
+        st = self.state
+        lost = 0 if st.difficulty == "story" else min(1500, st.coins // (20 if st.difficulty == "normal" else 10))
+        yield from s.wait(0.3)
+        st.coins -= lost
+        st.bump("faints")
+
+        def go():
+            st.heal_party()
+            self.load(*st.respawn[:3], "down")
+        yield from s.fade(go, hold=0.6)
+        yield from s.tell("You carried your tired team to the nearest safe place. Everybody has rested well." + (" (%d coins got lost on the way.)" % lost if lost else ""))
+
+    # ------------------------------------------------------------------ small things
+    def say_quick(self, txt, who=None, look=None, mood="neutral"):
+        self.game.push(ui.Dialogue(self.game, txt, who, look, mood, side="right"))
+
+    def autosave(self, soft=False):
+        """Saves on its own; soft: not more often than every half minute."""
+        st = self.state
+        if not settings.opt["autosave"] or self.game.headless:
+            return
+        if soft and st.time - getattr(self, "saved_at", -99) < 30:
+            return
+        self.saved_at = st.time
+        st.save()
+        self.save_t = 1.6
+
+    def add_rep(self, who, n):
+        st = self.state
+        old = living.rank(st.rep.get(who, 0))
+        st.rep[who] = st.rep.get(who, 0) + n
+        new = living.rank(st.rep[who])
+        if new > old:
+            self.living.promoted(who, new)
+
+    def hatch_eggs(self, n):
+        st = self.state
+        if not st.eggs:
+            return
+        n = n * (2 if st.buff_on("egg") else 1)
+        for e in list(st.eggs):
+            e[1] -= n
+            if e[1] <= 0 and not self.script:
+                st.eggs.remove(e)
+                self.run_script(self.hatch(e[0]))
+                break
+
+    def hatch(self, c):
+        from ..script import Stage
+        from .moments import Hatch
+        s = Stage(self)
+        yield from s.scene(Hatch(self.game, c))
+        self.state.bump("hatched")
+        yield from s.join(c)
+
+
+def start(game, state, intro=False):
+    """Begin or continue an adventure."""
+    from .. import story
+    story.load_all()
+    audio.stop_music()
+    game.toasts = []
+    ow = Overworld(game, state)
+    game.replace_all(ow)
+    ow.teller.on_step()
+    return ow
+
+
+__all__ = ["Overworld", "start", "SCREEN_W", "SCREEN_H"]
