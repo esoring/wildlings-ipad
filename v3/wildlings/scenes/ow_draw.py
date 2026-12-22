@@ -257,6 +257,8 @@ class Draw:
                     if r[3] > x0 and r[1] < x1 and r[4] > y0 and r[2] < y1:
                         rows.append((r[0], 0, r))
         for pr in self.props.values():
+            if not (x0 - 200 < pr.x * TILE < x1 + 200 and y0 - 60 < pr.y * TILE < y1 + 260):
+                continue
             if pr.key[:6] == "chime:" or pr.key[:5] == "show:":
                 rows.append(((pr.y + 1) * TILE, 2, pr.float_chime))
                 continue

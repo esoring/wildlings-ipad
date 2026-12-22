@@ -6,7 +6,7 @@ All chance comes from self.rng, so a battle can be repeated exactly.
 """
 import random
 
-from ..creature import RARE_CHANCE, yields_xp
+from ..creature import MAX_LEVEL, RARE_CHANCE, xp_for_level, yields_xp
 from ..data.items import ITEMS
 from ..data.moves import MOVES, STAT_WORDS
 from ..data.species import LEGENDARY
@@ -116,7 +116,7 @@ class Fighter:
 
 class Battle:
     def __init__(self, ours, theirs, size=1, kind="wild", weather="clear", phase="day", terrain="meadow", rng=None, difficulty="normal",
-                 harmony=0, can_run=True, can_catch=None, first=None, boss=None, buffs=(), catch_bonus=1.0, team_xp=True, xp_target=None, no_items=False,
+                 harmony=0, can_run=True, can_catch=None, first=None, boss=None, buffs=(), catch_bonus=1.0, team_xp=True, xp_target=None, cap=MAX_LEVEL, no_items=False,
                  seen=None, story=None, coins=0):
         """ours, theirs: list of teams (one or two). size: places on each side, or (ours, theirs).
         first: "us" / "them" when one side was surprised. boss: dict for the foe in place 0."""
@@ -134,7 +134,7 @@ class Battle:
         self.boss = dict(boss, _in=False) if boss else None      # a copy: the same fight may be tried again
         self.buffs = set(buffs)
         self.catch_bonus = catch_bonus
-        self.team_xp, self.xp_target, self.no_items = team_xp, xp_target, no_items
+        self.team_xp, self.xp_target, self.cap, self.no_items = team_xp, xp_target, cap, no_items
         self.coins = coins
         self.seen = seen or set()           # species already befriended (for Prism Orbs)
         self.story = story or {}
@@ -989,6 +989,10 @@ class Battle:
                 n *= min(2.6, 1 + 0.14 * gap) if gap > 0 else max(0.35, 1 + 0.1 * gap)
             n *= ITEMS[m.item].get("xp", 1.0) if m.item else 1.0
             n = max(1, int(n * (1.1 if m.hearts >= 4 else 1.0)))
+            if self.cap < MAX_LEVEL:
+                n = min(n, xp_for_level(self.cap) - m.xp)
+                if n <= 0:
+                    continue
             old = m.level
             f = next((x for x in self.place[0] if x and x.c is m), None)
             ev = m.gain_xp(n)

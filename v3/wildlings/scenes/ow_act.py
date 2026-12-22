@@ -156,7 +156,7 @@ class Act:
             return
         if self.teller.on_use(self.area.name, x, y):
             return
-        if self.check_drops(True):
+        if self.check_drops():
             return
         o = self.thing_at(x, y)
         if o and self.use_thing(o, x, y):
@@ -340,13 +340,12 @@ class Act:
         self.sfx("item_big")
         self.game.push(Got(self.game, item, n))
 
-    def check_drops(self, key):
-        """Things on the ground: visible ones with the A button, hidden ones by walking over them."""
+    def check_drops(self):
+        """Things on the ground, here or in front of the player; the hidden ones as well."""
         p = self.player
         x, y = self.front()
         for d in list(self.drops):
-            here = (d.x, d.y) == (p.x, p.y)
-            if key and not d.hidden and (here or (d.x, d.y) == (x, y)) or key and d.hidden and here:
+            if (d.x, d.y) in ((p.x, p.y), (x, y)):
                 self.pick_up(d)
                 return True
         return False

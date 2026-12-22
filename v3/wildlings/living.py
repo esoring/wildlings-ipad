@@ -176,8 +176,6 @@ class Living:
             p = Prop("berry:%d" % k, x, y, True, id_)
             p.keep = True
             p.empty = picked is not None and day < picked + 2
-            if p.empty:
-                p.key = "berry_empty"
             self.ow.props[id_] = p
 
     def decorate(self):
@@ -743,6 +741,9 @@ class Living:
             return 1 if self.st.has("lyrestone") else 0
         if k == "incubator":
             return int(self.ow.t * 1.5) % 2
+        if k == "berry":                      # leaves, then blossoms, then fruit
+            p = self.ow.prop_tiles.get(tile)
+            return 3 if not getattr(p, "empty", False) else 2 if clock.day_number(self.st.clock) > self.st.garden.get(p.id, 0) else 1
         return None
 
     def lamp_out(self):
@@ -779,7 +780,7 @@ class Living:
         if k == "minecart" and ow.area.name == "mine" and self.st.count("Rail Pass"):
             ow.run_script(self.ride(tuple(at)))
             return True
-        if key == "berry_empty":
+        if k == "berry" and getattr(ow.prop_tiles.get(tuple(at)), "empty", False):
             ow.say_quick("Only leaves. In a day or two there will be fruit again.")
             return True
         if k == "arcade" or k == "organ" and ow.area.name == "ariamere/conservatory":
@@ -830,7 +831,7 @@ class Living:
         k = int(p.key.split(":")[1])
         n = random.choice((1, 2, 2, 3))
         st.garden[p.id] = clock.day_number(st.clock)
-        p.key, p.empty = "berry_empty", True
+        p.empty = True
         st.add_item(BERRIES[k], n)
         st.bump("berries", n)
         ow.sfx("item")

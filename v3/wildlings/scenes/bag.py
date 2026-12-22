@@ -1,7 +1,7 @@
 """The bag: categories, search, favourites, sorting; and what happens when something is used."""
 import pygame
 
-from .. import icons, ui
+from .. import encounters, icons, ui
 from ..creature import apply_item, can_use
 from ..data.items import CATS, ITEMS, ORDER, sell_price
 from ..data.moves import MOVES
@@ -195,7 +195,12 @@ class BagScreen(Scene):
             note = lambda c: ("Can read it", (76, 160, 90)) if c.can_learn(d["move"]) and not c.has_move(d["move"]) else None
         elif k == "crystal":
             note = lambda c: ("It glows!", (200, 140, 50)) if evo_by_item(c.species, n) else None
-        self.game.push(PartyPicker(self.game, self.st.party, "%s: for whom?" % n, lambda c: can_use(n, c), note=note), lambda c: c and self.apply(n, c))
+        self.game.push(PartyPicker(self.game, self.st.party, "%s: for whom?" % n, lambda c: self.usable(n, c), note=note), lambda c: c and self.apply(n, c))
+
+    def usable(self, n, c):
+        if ITEMS[n]["kind"] == "level" and "level_cap" in self.st.rules and c.level >= encounters.level_cap(self.st):
+            return False, "The rule of your challenge: nobody beyond level %d for now." % c.level
+        return can_use(n, c)
 
     def apply(self, n, c):
         d, k = ITEMS[n], ITEMS[n]["kind"]

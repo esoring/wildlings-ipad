@@ -726,8 +726,7 @@ class BattleScene(Scene):
         full = settings.opt["battle_fx"]
         ty = m["type"]
         big = e["cres"] or m["power"] >= BIG
-        head = "*%s*" % e["m"]
-        self.lines = ui.layout(("%s and its partner sing " % u.name if False else "%s: " % u.name) + head + "!", "l", BOX.w - 56)
+        self.lines = ui.layout("%s: *%s*!" % (u.name, e["m"]), "l", BOX.w - 56)
         self.shown = 0
         if e["combo"]:
             c = e["combo"]

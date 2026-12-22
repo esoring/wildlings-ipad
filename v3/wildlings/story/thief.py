@@ -488,7 +488,7 @@ def a3_lever(s):
     yield from s.say("rubato", "Open! Just like that! We should do this for a living. I mean: *I* do this for a living. You should think about it!", mood="happy")
 
 
-@A3.step("Follow the corridor to the west and find a way out.", on="step 28,9,2", at="quiet_house:28,9", base="quiet_house", cast=["rubato 30,10 left run", "gm#1 17,6 down mon=Fluffin grey sleep", "gm#2 19,11 down mon=Peeplet grey sleep", "gm#3 29,6 down mon=Whiskit grey sleep"])
+@A3.step("Follow the corridor to the west and find a way out.", on="step 28,9,2", at="quiet_house:28,9", base="quiet_house", cast=["rubato 30,10 left run", "gm#1 17,6 down mon=Fluffin grey sleep if=!B3_done", "gm#2 19,11 down mon=Peeplet grey sleep if=!B3_done", "gm#3 29,6 down mon=Whiskit grey sleep if=!B3_done"])
 def a3_fight(s):
     s.music("hush")
     s.ow.player.dir = "left"

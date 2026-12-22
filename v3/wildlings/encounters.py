@@ -4,7 +4,7 @@ import random
 from . import clock, settings
 from .battle.core import Battle, Team
 from .battle.rules import GAUGE
-from .creature import RARE_CHANCE, Creature
+from .creature import MAX_LEVEL, RARE_CHANCE, Creature
 from .data import habitats
 from .data.species import LEGENDARY, SPECIES, evo_by_level
 
@@ -26,6 +26,11 @@ def progress(st):
 
 def target_level(st):
     return 6 + 1.6 * progress(st)
+
+
+def level_cap(st):
+    """With the challenge rule nobody grows beyond the next Warden."""
+    return int(target_level(st)) + 3 if "level_cap" in st.rules else MAX_LEVEL
 
 
 def usual_level(st, base):
@@ -183,7 +188,7 @@ def build(st, theirs, friends=(), size=None, kind="trainer", weather="clear", te
     kw.setdefault("xp_target", target_level(st) + 2)
     rules = set(st.rules)
     return Battle(ours, theirs, size=size, kind=kind, weather=weather if weather != "none" else "clear", phase=st.phase, terrain=terrain, difficulty=st.difficulty,
-                  harmony=min(GAUGE, st.harmony), buffs=st.active_buffs(), team_xp=settings.opt["team_xp"], no_items="no_items" in rules and kind != "wild",
+                  cap=level_cap(st), harmony=min(GAUGE, st.harmony), buffs=st.active_buffs(), team_xp=settings.opt["team_xp"], no_items="no_items" in rules and kind != "wild",
                   seen={s for s, e in st.dex.items() if e[1]}, **kw)
 
 

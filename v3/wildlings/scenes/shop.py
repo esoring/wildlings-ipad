@@ -152,7 +152,6 @@ class Shop(Scene):
             elif d["kind"] == "sheet" and self.st.party:
                 fits = [c.name for c in self.st.party if c.can_learn(d["move"]) and not c.has_move(d["move"])]
                 text(surf, "Good for: " + (", ".join(fits) or "nobody in your team"), (q.x + 18, q.bottom - 82), "s", (150, 230, 150) if fits else DIM, max_w=q.w - 36)
-            y = y and 0
         ui.hints(surf, self, [("a", "Buy" if self.tab == 0 else "Sell")] + ([("r", "Buy or sell")] if self.can_sell else []) + [("b", "Leave")], r.right, r.bottom - 26, "right")
 
 

@@ -654,7 +654,11 @@ class Overworld(Draw, Act, ui.Scene):
             return
         if self.living.stepped(p.x, p.y):
             return
-        self.check_drops(False)
+        g = st.memory.get("guide")
+        if g and a.kind == "world" and abs(g[0] - p.x) + abs(g[1] - p.y) <= 3:
+            st.memory.pop("guide")                       # the place marked on the map is reached
+            self.sfx("discover")
+            p.show("star", 1.4)
         for r in list(self.rustles):
             if (r[0], r[1]) == (p.x, p.y):
                 self.rustles.remove(r)
@@ -812,7 +816,15 @@ class Overworld(Draw, Act, ui.Scene):
         def done(r):
             self.after_wild(r, w, group)
         rare = any(c.rare for c in group)
-        self.fight(foes, [st.companion] if st.companion else (), done, size=size, kind="wild", music="battle_rare" if rare else "battle", first=first, wild=True)
+        kw = {}
+        if "one_each" in st.rules:
+            met = st.memory.setdefault("one_each", [])
+            kw["can_catch"] = self.zone not in met
+            if self.zone in met:
+                self.game.toast("No orbs here", "You have already met your Wildling of this place.", "shield", "window")
+            else:
+                met.append(self.zone)
+        self.fight(foes, [st.companion] if st.companion else (), done, size=size, kind="wild", music="battle_rare" if rare else "battle", first=first, wild=True, **kw)
 
     def fight(self, foes, friends=(), done=None, size=None, kind="trainer", backdrop=None, music="duel", before=(), after=None, coins=None, wild=False, story=False, **kw):
         """Puts a battle on the screen; done(result) is called afterwards."""
@@ -914,6 +926,7 @@ class Overworld(Draw, Act, ui.Scene):
         if got:
             self.run_script(self.new_friends(got))
         if r == "win":
+            self.state.bump("won_" + self.zone)
             self.living.loot(b)
 
     def new_friends(self, got):
