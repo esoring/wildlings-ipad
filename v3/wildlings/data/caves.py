@@ -126,6 +126,12 @@ CAVES = {
         name="Fen Hollow", size=(32, 16), theme="rock", music="cave", climate="cave", level=12, backdrop="cave",
         rooms=[(16, 10, 6, 4), (7, 9, 4, 3)], paths=[([(16, 10), (7, 9)], 1.2)], water=[(19, 8, 3, 2)], moss=[(14, 11, 4, 2)],
         things=[("crystal:1", 10, 6), ("chest:0", 5, 8)], exits={"south": (16, 14, "up", "world", ("wild", "grotto_fen"))}),
+    "roof": dict(
+        name="The Rooftops of Cadenza", size=(48, 48), theme="roof", music="castle", climate="summit", level=24, backdrop="cityw", outdoor=True, quarter=3,
+        built=[(4, 35, 14, 7), (18, 37, 8, 2), (25, 32, 13, 10), (33, 24, 2, 9), (27, 16, 14, 8), (17, 19, 11, 2), (6, 14, 12, 9), (10, 9, 2, 6), (6, 4, 26, 6)], paths=[],
+        things=[("flagpole:0", 5, 36), ("statue:0", 16, 36), ("lamp:0", 12, 36), ("statue:1", 26, 33), ("statue:1", 36, 33), ("snowman:0", 36, 40), ("lamp:0", 31, 33), ("flagpole:1", 40, 17), ("statue:0", 28, 17),
+                ("lamp:0", 35, 17), ("statue:1", 7, 15), ("lamp:0", 15, 15), ("flagpole:0", 7, 5), ("flagpole:0", 30, 5), ("lamp:0", 14, 5), ("lamp:0", 24, 5), ("bench:0", 33, 40)],
+        exits={"south": (9, 40, "up", "room", ("cadenza", "castle"))}),
     "refrain": dict(
         name="Hall of the Refrain", size=(48, 32), theme="vault", music="refrain", climate="cave", level=34, backdrop="refrain",
         rooms=[(24, 13, 16, 9)], built=[(21, 20, 6, 9)], paths=[], carpet=[(23, 11, 2, 18)],

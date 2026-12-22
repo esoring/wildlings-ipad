@@ -27,7 +27,7 @@ class Stage:
             return ow.player
         if who == "partner":
             return ow.partner
-        return ow.people.get(who) or ow.extras.get(who)
+        return ow.people.get(who) or ow.extras.get(who) or (ow.friend if ow.friend and ow.friend.id == who else None)
 
     def has(self, *flags):
         return self.st.has(*flags)

@@ -11,9 +11,10 @@ from ..settings import SCREEN_H, SCREEN_W, TILE
 from ..ui import DIM, EDGE, GOLD, INK, text
 
 WARM = (104, 74, 30)
-GLOW = {"crystal:0": (36, 60, 96), "crystal:1": (70, 40, 90), "crystal:2": (96, 54, 24), "machine:0": (60, 40, 92), "mute:0": (66, 40, 96), "torch:0": (120, 66, 24), "campfire:0": (128, 70, 24)}
+GLOW = {"crystal:0": (36, 60, 96), "crystal:1": (70, 40, 90), "crystal:2": (96, 54, 24), "machine:0": (60, 40, 92), "mute:0": (66, 40, 96), "torch:0": (120, 66, 24), "campfire:0": (128, 70, 24),
+        "aquarium:0": (30, 70, 96), "lyrestone:0": (60, 80, 120), "metronome:0": (70, 44, 110), "healharp:0": (40, 96, 96), "crystalgate:0": (40, 60, 110)}
 CAVE_LIGHT = {"ship": (112, 124, 190), "rock": (176, 172, 206), "ice": (196, 210, 232), "mine": (188, 176, 184), "ash": (214, 178, 170), "quiet": (178, 174, 212), "sandstone": (206, 192, 184), "vault": (190, 184, 214),
-              "undersong": (178, 174, 216), "sand": (198, 192, 206), "summit": (255, 255, 255)}
+              "undersong": (178, 174, 216), "roof": (255, 255, 255), "sand": (198, 192, 206), "summit": (255, 255, 255)}
 STEP_DUST = {"dirt": (150, 122, 84), "sand": (226, 200, 146), "snow": (240, 246, 255), "ash": (110, 100, 106)}
 
 
@@ -255,6 +256,9 @@ class Draw:
                     if r[3] > x0 and r[1] < x1 and r[4] > y0 and r[2] < y1:
                         rows.append((r[0], 0, r))
         for pr in self.props.values():
+            if pr.key[:6] == "chime:":
+                rows.append(((pr.y + 1) * TILE, 2, pr.float_chime))
+                continue
             i = th.info(pr.key)
             if i:
                 x, y = pr.x * TILE + i[4], (pr.y + 1) * TILE + i[5]
@@ -296,7 +300,7 @@ class Draw:
         if "lights" in ex and self.lamp_now > 0:
             col = GLOW.get(key, WARM)
             always = key in GLOW and self.area.cave is not None or key in ("mute:0", "machine:0")
-            if always or info[8] or key in ("torch:0", "campfire:0"):
+            if always or info[8] or info[6] > 1:
                 for l in ex["lights"]:
                     lights.append((x + l[0], y + l[1], l[2], col))
         if "smoke" in ex and ex["smoke"] and random.random() < self.dt * 1.6:

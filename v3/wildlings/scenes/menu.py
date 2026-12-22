@@ -147,7 +147,10 @@ class MainMenu(Scene):
         ui.panel(surf, b, "window")
         for i, t in enumerate(ORDER):
             have = t in st.chimes or t == "home" and st.has("prologue_done")
-            draw_chime(surf, b.x + 62 + i * 108, b.y + 20, t, 0.62, self.t + i * 0.5, grey=not have)
+            gone = t in st.memory.get("stolen", ())
+            draw_chime(surf, b.x + 62 + i * 108, b.y + 20, t, 0.62, self.t + i * 0.5, grey=gone or not have)
+            if gone:                             # Rubato has it at the moment
+                icons.draw(surf, "mask", (b.x + 70 + i * 108, b.y + 46), 28)
 
 
 # ---------------------------------------------------------------- the team

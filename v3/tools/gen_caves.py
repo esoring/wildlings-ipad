@@ -35,6 +35,7 @@ THEMES = {
     "quiet": dict(floor=((104, 98, 136), (142, 136, 172), (176, 170, 202), (202, 198, 224), (228, 226, 242)), wall="q_wall", h=58, soft=2.4, kind="tiles"),
     "vault": dict(floor=((40, 52, 96), (58, 76, 130), (78, 100, 160), (104, 130, 190), (150, 176, 222)), wall="v_wall", h=58, soft=2.4, kind="tiles"),
     "undersong": dict(floor=((26, 28, 62), (36, 40, 84), (48, 54, 106), (62, 70, 128), (92, 104, 168)), wall="u_wall", h=52, soft=6, kind="blocks"),
+    "roof": dict(floor=((40, 48, 82), (62, 74, 116), (80, 94, 140), (100, 116, 162), (134, 152, 196)), wall="q_wall", h=0, soft=2.4, kind="slates"),
     "ship": dict(floor=((92, 58, 44), (128, 84, 58), (160, 110, 74), (184, 134, 92), (210, 164, 118)), wall="plank", h=0, soft=2.4, kind="planks"),
 }
 
@@ -187,12 +188,12 @@ class CavePainter(P.Painter):
         u = [(16, 16, 42), (30, 32, 72), (42, 46, 96), (56, 62, 120), (78, 86, 152), (128, 142, 214)]
         ur = [u, [(v[0], int(v[1] * 1.3), int(v[2] * 0.9)) for v in u], [(int(v[0] * 1.7), int(v[1] * 0.9), v[2]) for v in u], [(min(255, int(v[0] * 2.0 + 8)), int(v[1] * 0.95), int(v[2] * 0.66)) for v in u]]
         C.mat("u_wall", 4, ur)
-        C.mat("void", 4, [(12, 10, 22), (20, 18, 34), (30, 28, 48)] if self.cave["theme"] != "summit" else [(150, 168, 204), (170, 186, 218), (188, 204, 232)])
+        C.mat("void", 4, {"summit": [(150, 168, 204), (170, 186, 218), (188, 204, 232)], "roof": [(92, 108, 156), (112, 128, 176), (150, 168, 212)]}.get(self.cave["theme"], [(12, 10, 22), (20, 18, 34), (30, 28, 48)]))
         C.mat("carpet", 4, [(74, 44, 96), (104, 62, 130), (128, 80, 154), (150, 100, 176), (230, 196, 116)])
         C.mat("rail", 4, [(60, 44, 44), (104, 72, 54), (136, 96, 68), (110, 112, 130), (168, 172, 190), (214, 218, 230)])
         moss = {"rock": (92, 140, 130), "mine": (128, 132, 78), "ice": (176, 214, 236), "ash": (118, 92, 76), "sand": (168, 158, 96), "summit": (160, 188, 210), "sandstone": (150, 146, 88), "undersong": (96, 120, 190)}.get(self.cave["theme"], (110, 130, 120))
         r = hd.ramp(moss)
-        if self.cave["theme"] in ("ice", "summit"):
+        if self.cave["theme"] in ("ice", "summit", "roof"):
             r = [(104, 134, 182), (126, 160, 204), (150, 184, 222), (176, 206, 236), (206, 228, 246), (230, 243, 252), (255, 255, 255), (255, 255, 255)]
         C.mat("moss", 4, [[r[0], r[1], r[3], r[4]] + [r[5]] * 8] * 4,
               {4 + k: (lambda k: (lambda s, f: r[6] if (f - k) % 8 in (0, 1) else r[5]))(k) for k in range(8)})
@@ -229,6 +230,13 @@ class CavePainter(P.Painter):
             if self.cave["theme"] == "vault":
                 d = np.abs(fx - 16) + np.abs(fy - 16)
                 s = np.where(d < 5, 4, np.where(d < 7, 1, s))
+        elif kind == "slates":
+            row, f = by // 16, by % 16
+            gx = (bx + (row % 2) * 12) % 24
+            curve = np.abs(gx - 12) * 0.34                       # rounded lower ends
+            s = np.where(f > 12 - curve * 0.9, 1, np.where(f < 3, 1, np.where((row * 7 + (bx + (row % 2) * 12) // 24 * 5) % 7 == 0, 2, 3)))
+            s = np.where((gx < 1), 1, np.where((f == 4) & (gx > 3) & (gx < 20), 4, s))
+            s = np.where(n > 0.52, np.minimum(4, s + 1), s)
         elif kind == "planks":
             q = by // 11
             f = by % 11
@@ -258,6 +266,8 @@ class CavePainter(P.Painter):
             self.rails(x0, y0, x1, y1, open_)
         if t["h"]:
             self.walls(open_)
+        elif kind == "slates":
+            self.drop(open_)
         else:
             self.sea(open_)
         self.exits()
@@ -378,6 +388,31 @@ class CavePainter(P.Painter):
         for i in range(1, 12):
             sh |= self.shift(px, i, 0)
         self.shadow |= sh & open_ & ~px
+
+    def drop(self, open_):
+        """The castle roof: snow on the edges, walls below them, and far down the roofs of the town."""
+        C, bx, by = self.C, self.bx, self.by
+        out = ~open_
+        cx, cy = bx // 88, (by + (bx // 88 % 2) * 40) // 80                    # houses far below
+        fx, fy = bx % 88, (by + (bx // 88 % 2) * 40) % 80
+        r = (cx * 7 + cy * 13) % 5
+        house = (fx > 12 + r) & (fx < 74 - r * 2) & (fy > 18) & (fy < 62 - r)
+        s = np.where(house, np.where(fy < 40, 2, 1), 0)
+        s = np.where(house & (np.abs(fy - 40) < 1), 2, s)
+        self.put(C["void"], s, out)
+        lit = house & (fy > 46) & (fy < 52) & ((fx // 9 + r) % 3 == 0) & (fx % 9 < 5)
+        self.put(C["carpet"], 4, lit & out)
+        side = np.zeros_like(open_)
+        for i in range(1, 47):
+            side |= self.shift(open_, i, 0)
+        side &= out
+        k = self.runs(side)
+        brick = np.where((k % 11 == 0) | ((bx + (k // 11 % 2) * 11) % 22 == 0), 0, np.where(k % 11 == 1, 3, 2))
+        self.put(C["q_wall"], np.where(k <= 4, 0, np.where(k > 34, np.minimum(brick, 1), brick)), side)
+        snow = open_ & (ndi.distance_transform_edt(open_) + self.n8 * 7 + self.n30 * 5 < 11)
+        self.put(C["moss"], np.where(self.rim(snow, 2), 3, 5), snow)
+        cap = side & (k <= 6 + self.n8 * 4)
+        self.put(C["moss"], np.where(k <= 3, 5, 3), cap)
 
     def sea(self, open_):
         """The ferry: planks in the middle of moving water."""

@@ -956,4 +956,6 @@ def ground_thing(kind, var=0):
 
 # light kind -> (height above the ground in pixels, radius)
 LIGHTS = {"lamp": (12, -48, 60), "streetlamp": (0, -72, 84), "lantern": (0, -44, 56), "torch": (0, -54, 66), "campfire": (0, -14, 92),
-          "crystal": (0, -20, 44), "machine": (0, -26, 60), "mute": (0, -60, 44), "pumpkin": (0, -12, 34)}
+          "crystal": (0, -20, 44), "machine": (0, -26, 60), "mute": (0, -60, 44), "pumpkin": (0, -12, 34), "hearth": (0, -26, 88), "furnace": (0, -28, 78),
+          "floorlamp": (0, -68, 72), "sconce": (0, -50, 58), "incubator": (0, -36, 46), "metronome": (0, -130, 120), "lyrestone": (0, -84, 92), "healharp": (0, -66, 70),
+          "aquarium": (0, -34, 62), "crystalgate": (0, -50, 70)}

@@ -280,6 +280,8 @@ class Living:
             return "At the bottom of the stairs there is a violet door. It is locked."
         if n == "underhall" and not st.has("underhall_open"):
             return "The stairs are blocked by a stone slab. Two lyres are carved into it, one the wrong way round."
+        if n == "roof" and not st.has("roof_open"):
+            return "The stairs to the roof are closed off with a velvet rope. \"Slippery! - Isolde\""
         if n == "undersong" and not st.has("A8_done"):
             return "The great vault door is shut."
         return None

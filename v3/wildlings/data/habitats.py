@@ -40,6 +40,7 @@ ZONES = {
     "grotto_falls": "Lotlet 6; Glimmlet 5; Croakle 6; Echowing 4", "grotto_strand": "Starlet 6; Pinchell 7; Crystite 4",
     "grotto_tomb": "Sphinkit 6; Maskling 6; Gargoling 5", "grotto_den": "Snowpuff 6; Frostail 6; Frostling 6; Aurorfox 1",
     "grotto_drift": "Crystite 7; Starlet 6; Glimmlet 6", "grotto_fen": "Hissling 6; Wispur 6; Oozlet 6",
+    "roof": "Gargoling 7; Starlet 6 night; Hootle 6 night; Peeplet 5 day; Magpix 6; Duskit 5 night; Flurrkin 4; Gargrim 1 night",
     "refrain_in": "Lumimote 5; Chimlet 5; Runeguard 4",
 }
 DEEP = [       # the Undersong, by depth

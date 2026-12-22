@@ -19,6 +19,7 @@ for _n, _c in CAVES.items():
 HATCHES = {                  # stairs inside rooms that lead into dungeons: room -> (tile of the room, direction, map, exit)
     "chorus/foundation": ((16, 10), "up", "quiet_house", "south"),
     "canticle/temple": ((12, 7), "up", "underhall", "south"),
+    "cadenza/castle": ((25, 5), "up", "roof", "south"),
 }
 TOWN_BACKDROP = {"prelude": "meadow", "ariamere": "coast", "cadenza": "cityw", "rondo": "autumn", "meadowsong": "meadow", "chorus": "city", "embersong": "city", "canticle": "desert"}
 ROOM_NAMES = {

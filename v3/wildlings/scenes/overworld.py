@@ -50,6 +50,7 @@ class Overworld(Draw, Act, ui.Scene):
         self.last_phase = state.phase
         self.player = Player(state.x, state.y, state.dir)
         self.partner = self.friend = None
+        self.stand_in = False
         self.tap_goal = None
         self.hint = None
         self.init_draw()
@@ -172,7 +173,8 @@ class Overworld(Draw, Act, ui.Scene):
         if self.scene_music:
             self.game.music(self.scene_music)
             return
-        self.game.music(self.living.music() or self.area.music(p.x, p.y))
+        here = (self.area.name, self.zone)
+        self.game.music(next((s.music for q, s in self.teller.active() if s.music and s.base in here), None) or self.living.music() or self.area.music(p.x, p.y))
 
     def look_at_sky(self, now=False):
         """Weather at the player's place."""
@@ -223,7 +225,7 @@ class Overworld(Draw, Act, ui.Scene):
 
     def new_friend(self):
         who = self.state.companion
-        if not who or self.player.boat:
+        if not who or self.player.boat or self.stand_in:
             self.friend = None
             self.player.tail = [f for f in (self.partner,) if f]
             return
@@ -249,13 +251,18 @@ class Overworld(Draw, Act, ui.Scene):
                     base = who.split("#")[0]
                     nm, look = CAST.get(base, (base, base))
                     want[who] = dict(id=who, name=self.game.fmt(nm), look=next((o[5:] for o in opts if o.startswith("look=")), look), x=x, y=y, dir=d, wander=2 if "wander" in opts else 0,
-                                     still="wander" not in opts, species=next((o[4:] for o in opts if o.startswith("mon=")), None), story=True, sleep="sleep" in opts, grey="grey" in opts)
+                                     still="wander" not in opts, species=next((o[4:] for o in opts if o.startswith("mon=")), None), story=True, sleep="sleep" in opts, grey="grey" in opts,
+                                     run="run" in opts)
                 elif who in want:
                     del want[who]
-        if self.state.companion:
-            hide.add(self.state.companion)
+        who = self.state.companion
+        if not want.get(who, {}).get("story"):
+            hide.add(who)
         for k in hide:
             want.pop(k, None)
+        if (who in want) != self.stand_in:   # the companion has a part of their own in this scene
+            self.stand_in = who in want
+            self.new_friend()
         old = {} if new else self.people
         self.people = {}
         for k, f in want.items():
@@ -270,12 +277,12 @@ class Overworld(Draw, Act, ui.Scene):
                 n = Person(f["x"], f["y"], f["dir"], f["look"], f["name"], k, f["wander"], f.get("still", False))
             n.spec = (f["x"], f["y"], f["look"], f.get("species"))
             n.data = f
-            if a is not None and not new and not f.get("story"):
+            if a is not None and not new and f.get("run", not f.get("story")):
                 # someone changes the place: walk there if it is near
                 path = self.area.map.path((a.x, a.y), (f["x"], f["y"]), 900)
                 if path and len(path) < 30:
                     n.put(a.x, a.y, a.dir)
-                    n.go(path)
+                    n.go(path, run=bool(f.get("run")))
             self.people[k] = n
         # objects of running quests
         self.props = {k: v for k, v in self.props.items() if not getattr(v, "quest", False)}
@@ -471,9 +478,8 @@ class Overworld(Draw, Act, ui.Scene):
             next(self.script)
         except StopIteration:
             self.script = None
-            self.scene_music, m = None, self.scene_music
-            if m:
-                self.play_music()
+            self.scene_music = None
+            self.play_music()
             self.cam_goal = None
             self.dark_goal = 0.0
             self.quiet_t = max(self.quiet_t, 1.2)

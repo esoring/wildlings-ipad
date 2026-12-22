@@ -97,7 +97,7 @@ class ChimeWon(Scene):
 
     def row(self, surf, y):
         st = self.game.state
-        have = set(st.chimes) | {"home"}
+        have = set(st.chimes) - set(st.memory.get("stolen", ())) | {"home"}
         for i, t in enumerate(ORDER):
             draw_chime(surf, 480 + (i - 3.5) * 62, y, t, 0.6, self.t + i * 0.4, grey=t not in have)
 

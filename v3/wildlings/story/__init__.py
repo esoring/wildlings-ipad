@@ -24,9 +24,9 @@ SUSPECTS = [("pip", "Pip"), ("orrin", "Orrin"), ("tamsin", "Tamsin"), ("linden",
 
 
 class Step:
-    def __init__(self, text, at=None, on="auto", cast=(), props=(), hide=(), run=None, until=None, night=False, base=None, near=None, when=None, hint=None):
+    def __init__(self, text, at=None, on="auto", cast=(), props=(), hide=(), run=None, until=None, night=False, base=None, near=None, when=None, music=None):
         self.text, self.at, self.on, self.cast, self.props, self.hide = text, at, on.split(), list(cast), list(props), list(hide)
-        self.run, self.until, self.night, self.near, self.when, self.hint = run, until, night, near, when, hint
+        self.run, self.until, self.night, self.near, self.when, self.music = run, until, night, near, when, music
         self.base = base or (at.split(":")[0].lstrip("@") if isinstance(at, str) else "")
 
     def spots(self):
@@ -182,14 +182,14 @@ class Teller:
 
     def on_use(self, m, x, y):
         for q, s in self.active():
-            if s.on[0] == "use" and self.open_now(s) and self._spot(s) == (m, x, y):
+            if s.on[0] == "use" and self.open_now(s) and (m, x, y) in self._spots(s):
                 self.start(q, s)
                 return True
         return False
 
-    def _spot(self, s):
-        w = s.on[1].split(",")
-        return places.spot("%s:%s,%s" % (s.base, w[0], w[1]) if ":" not in s.on[1] else s.on[1])
+    def _spots(self, s):
+        """Where a "use" step can be done: "use 4,1" or "use 4,1|19,1"."""
+        return [places.spot(w if ":" in w else "%s:%s" % (s.base, w)) for w in s.on[1].split("|")]
 
     def on_step(self):
         """After every step and every change of map: does something begin here?"""
@@ -223,6 +223,7 @@ class Teller:
 
         def run():
             r = None
+            yield from self.gather(s)
             if s.run:
                 r = yield from s.run(stage)
             for who in list(stage.pushed):
@@ -233,6 +234,21 @@ class Teller:
             self.advance(q, new)
             ow.refresh_people()
         ow.run_script(run())
+
+    def gather(self, s):
+        """Whoever is still running to their place gets there before the scene begins."""
+        ow = self.ow
+        for who, (m, x, y), d, opt in s.spots():
+            a = ow.people.get(who)
+            if "run" not in opt or m != ow.area.name or not a:
+                continue
+            t = 0.0
+            while (a.moving or a.path) and t < 2.5:
+                t += ow.dt
+                yield
+            if (a.x, a.y) != (x, y) and (ow.player.x, ow.player.y) != (x, y):
+                a.path = []
+                a.put(x, y, d)
 
     def advance(self, q, new=False):
         st = self.st
@@ -277,4 +293,4 @@ def chapter_list(story):
 
 def load_all():
     """Import every chapter (they register themselves)."""
-    from . import prologue  # noqa: F401
+    from . import prologue, thief  # noqa: F401

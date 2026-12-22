@@ -43,7 +43,7 @@ add("prelude", "map_house", room(14, 10, "wood", "sand", [
     ("sacks:1", 11, 8), ("easel:0", 9, 8)],
     [("wallmap:0", 5), ("window:1", 8), ("wallmap:0", 9), ("painting:5", 7)], [(4, 4, 6, 4, "blue")]))
 add("prelude", "lab", room(18, 11, "tile", "white", [
-    ("labtable:0", 1, 3), ("labtable:1", 3, 3), ("incubator:0", 6, 2), ("incubator:0", 7, 2), ("nestbox:0", 9, 2), ("books:0", 12, 2), ("books:3", 14, 2), ("desk:1", 13, 6),
+    ("labtable:0", 1, 3), ("labtable:1", 3, 3), ("incubator:0", 6, 2), ("incubator:0", 7, 2), ("nestbox:0", 9, 3), ("books:0", 12, 2), ("books:3", 14, 2), ("desk:1", 13, 6),
     ("globe:0", 16, 3), ("aquarium:0", 1, 7), ("fern:2", 1, 9), ("fern:0", 16, 9), ("counter:1", 5, 6), ("counter:1", 8, 6)],
     [("board:1", 3), ("window:0", 6), ("window:0", 8), ("wallmap:1", 10)], [(7, 7, 4, 3, "green")], music="lab"))
 add("prelude", "mill", room(10, 10, "plank", "stone", [
@@ -59,7 +59,7 @@ add("prelude", "baker_house", room(12, 9, "tile", "rose", [
     [("window:0", 8), ("wallshelf:1", 9)], [(5, 6, 2, 2, "red")]))
 # ------------------------------------------------------------------ Ariamere
 add("ariamere", "conservatory", room(24, 16, "parquet", "blue", [
-    ("organ:0", 10, 4), ("curtain:0", 6, 2), ("curtain:0", 15, 2), ("harp:0", 7, 5), ("cello:0", 15, 5), ("stand:0", 9, 6), ("stand:0", 14, 6), ("drums:0", 17, 5), ("piano:0", 5, 6),
+    ("organ:0", 10, 5), ("curtain:0", 5, 4), ("curtain:0", 16, 4), ("harp:0", 7, 5), ("cello:0", 15, 5), ("stand:0", 9, 6), ("stand:0", 14, 6), ("drums:0", 17, 5), ("piano:0", 5, 6),
     ("seats:0", 5, 10), ("seats:0", 9, 10), ("seats:0", 13, 10), ("seats:0", 17, 10), ("seats:0", 5, 12), ("seats:0", 9, 12), ("seats:0", 13, 12), ("seats:0", 17, 12),
     ("marble:0", 2, 6), ("marble:0", 21, 6), ("marble:0", 2, 12), ("marble:0", 21, 12)],
     [("stainedglass:0", 2), ("drape:1", 5), ("drape:1", 18), ("stainedglass:0", 20)], [(11, 7, 2, 8, "red")], music="concert"))
@@ -86,7 +86,7 @@ add("ariamere", "poet_house", room(12, 9, "wood", "lilac", [
 # ------------------------------------------------------------------ Castle Cadenza
 add("cadenza", "castle", room(28, 18, "marble", "stone", [
     ("throne:0", 13, 4), ("armor:0", 4, 3), ("armor:0", 7, 3), ("armor:0", 20, 3), ("armor:0", 23, 3), ("marble:0", 9, 7), ("marble:0", 18, 7), ("marble:0", 9, 12), ("marble:0", 18, 12),
-    ("marble:0", 4, 9), ("marble:0", 23, 9), ("statue:0", 2, 14), ("statue:0", 25, 14), ("longtable:0", 3, 7), ("longtable:1", 21, 7), ("harp:0", 11, 4), ("cello:0", 16, 4)],
+    ("marble:0", 4, 9), ("marble:0", 23, 9), ("statue:0", 2, 14), ("statue:0", 25, 14), ("longtable:0", 3, 7), ("longtable:1", 21, 7), ("harp:0", 11, 4), ("cello:0", 16, 4), ("stairs:0", 25, 4)],
     [("stainedglass:0", 9), ("drape:3", 12), ("drape:3", 15), ("stainedglass:0", 17), ("drape:1", 5), ("drape:1", 22), ("sconce:0", 8), ("sconce:0", 19)],
     [(13, 5, 2, 12, "violet")], music="castle", court=(10, 6, 8, 8)))
 add("cadenza", "haven", haven("lilac", 2))

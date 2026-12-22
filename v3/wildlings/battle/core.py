@@ -131,7 +131,7 @@ class Battle:
         self.can_run = can_run
         self.can_catch = kind == "wild" if can_catch is None else can_catch
         self.first = first
-        self.boss = boss
+        self.boss = dict(boss, _in=False) if boss else None      # a copy: the same fight may be tried again
         self.buffs = set(buffs)
         self.catch_bonus = catch_bonus
         self.team_xp, self.xp_target, self.no_items = team_xp, xp_target, no_items

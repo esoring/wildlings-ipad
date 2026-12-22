@@ -359,7 +359,7 @@ def role_cup(L, s, a, k):
         if mate:
             q = pool[(foe + 6) % len(pool)] if len(pool) > 7 else pool[-1]
             teams = [encounters.team(p[0], p[1], p[2][:3], lv, ai=2), encounters.team(q[0], q[1], q[2][:3], lv, ai=2)]
-        r = yield from s.battle(teams, [mate] if mate else (), must=False, backdrop="arena", music="boss" if rnd == 2 else "duel", coins=0)
+        r = yield from s.battle(teams, [mate] if mate else (), must=False, backdrop="stage", music="boss" if rnd == 2 else "duel", coins=0)
         st.heal_party()
         if r != "win":
             yield from s.say(a.id, "What a fight! It was not enough today. But the crowd remembers your name, {player}!")
@@ -800,7 +800,7 @@ def role_warden(L, s, a, k):
     who = ["barley", "rye"] if id_ in ("barley", "rye") else [id_]
     lv = max(24, encounters.target_level(st) + 3)
     teams = [encounters.team(WARDEN_NAME[w], w, WARDENS[w][2] if len(who) == 1 else WARDENS[w][2][:3], lv, ai=3, crescendo=True) for w in who]
-    r = yield from s.battle(teams, [st.companion] if st.companion and len(who) == 2 else (), must=False, music="boss", backdrop="arena" if L.ow.area.kind == "room" else None)
+    r = yield from s.battle(teams, [st.companion] if st.companion and len(who) == 2 else (), must=False, music="boss", backdrop="stage" if L.ow.area.kind == "room" else None)
     if r == "win":
         L.ow.add_rep("wardens", 14)
         st.bump("rematches")
@@ -828,7 +828,7 @@ def role_reverie(L, s, a, k):
         return
     lv = max(48, encounters.target_level(st) + 6)
     t = encounters.team("Reverie", "reverie", ["Aurorfox", "Mystrix", "Carillune", "Lotusage", "Dunewyrm", "Phantorch"], lv, ai=3, crescendo=True)
-    r = yield from s.battle([t], (), must=False, music="boss", backdrop="arena", coins=6000)
+    r = yield from s.battle([t], (), must=False, music="boss", backdrop="stage", coins=6000)
     st.memory["reverie"] = today(st)
     if r != "win":
         yield from s.say(a.id, "Hm. Almost. I even opened both eyes for a moment. Come back in three days.")

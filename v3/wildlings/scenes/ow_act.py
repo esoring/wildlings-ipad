@@ -180,7 +180,8 @@ class Act:
             self.pet_partner()
         elif isinstance(a, Friend):
             a.face(p.x, p.y)
-            self.living.talk_friend(a)
+            if not self.teller.on_talk(a.id):
+                self.living.talk_friend(a)
         elif isinstance(a, Critter):
             if self.teller.on_talk(a.id):
                 return

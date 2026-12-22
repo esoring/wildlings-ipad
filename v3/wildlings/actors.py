@@ -532,6 +532,14 @@ class Prop:
         self.key, self.x, self.y, self.solid, self.id, self.text, self.dy = key, x, y, solid, id_, text, dy
         self.gone = False
 
+    def float_chime(self, surf, cx, cy):
+        """A Chime ("chime:<town>") floats above its tile, for example over a pedestal."""
+        from .scenes.moments import draw_chime
+        t = pygame.time.get_ticks() / 1000 + self.x
+        x, y = self.x * TILE + 16 - cx, self.y * TILE - 34 - cy + int(math.sin(t * 2) * 3)
+        fx.add_glow(surf, x, y + 16, 34, (50, 46, 30))
+        draw_chime(surf, x, y, self.key[6:], 0.5, t)
+
 
 class Drop:
     """Something lying on the ground."""
