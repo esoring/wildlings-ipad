@@ -399,7 +399,7 @@ def role_fishing(L, s, a, k):
             return
         yield from s.say(a.id, "... ", "... Good. *Very* good. Most people start talking after two seconds.", mood="happy")
         yield from s.give("Fishing Rod")
-        yield from s.say(a.id, "Stand at the water and cast it out. When the float dips, pull. Then stay calm and keep the mark on the fish.", "Bring me the measurements of your catch. I keep a book of records. Mine are on every page. For now.")
+        yield from s.say(a.id, "Stand at the water and cast it out. When the float goes under, pull. Then reel in, but *let go* whenever it pulls. Fish do not like hurry, and neither does the line.", "Bring me the measurements of your catch. I keep a book of records. Mine are on every page. For now.")
         return
     yield from small(L, s, a, k)
     best = max(((v[1], sp) for sp, v in st.fished.items()), default=(0, ""))
@@ -882,13 +882,14 @@ def role_festival(L, s, a, k):
         n = yield from s.scene(Echo(L.game, "Around the maypole", "bell", goal=10, tries=2))
         pts = n or 0
     elif season == 1:
-        best = max((v[1] for v in st.fished.values()), default=0)
+        day, best = st.memory.get("fish_day", (0, 0))
+        best = best if day == today(st) else 0
         pts = min(12, best // 12)
-        yield from s.say(a.id, "Your biggest: *%d cm*. Hold your arms a little further apart... yes, like that!" % best if best else "Not a single fish? Then you get the consolation prize. It is a fish.")
+        yield from s.say(a.id, "Your biggest today: *%d cm*. Hold your arms a little further apart... yes, like that!" % best if best else "Not a single fish today? Then you get the consolation prize. It is a fish. (If you would like to try first: the sea is over there, and I am here until sunset.)")
     elif season == 2:
         c = max(st.party, key=lambda c: c.size * (1 + 0.3 * (c.level > 20)))
         pts = int((c.size - 0.8) / 0.45 * 12)
-        yield from s.say(a.id, "*%s* steps onto the scales... %s! The needle trembles... %d %% of the usual size!" % (c.name, c.size_word or "medium", round(c.size * 100)))
+        yield from s.say(a.id, "*%s* steps onto the scales... %s! The needle trembles... %d %% of the usual size!" % (c.name, c.size_word, round(c.size * 100)))
     else:
         n = yield from s.scene(Timing(L.game, "Roll the snowballs", rounds=3, icon="snow"))
         pts = (n or 0) + 2
@@ -912,10 +913,11 @@ def role_sanctuary(L, s, a, k):
     if not st.has("sanctuary"):
         yield from small(L, s, a, k)
         return
-    from .scenes.sanctuary import Sanctuary
+    from .scenes.sanctuary import Sanctuary, dress
     if once_a_day(st, "clerk:willa"):
         yield from small(L, s, a, k)
     yield from s.scene(Sanctuary(L.game))
+    dress(L.ow)
 
 
 def role_skipper(L, s, a, k):

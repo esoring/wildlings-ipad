@@ -38,6 +38,7 @@ class BoxScreen(Scene):
                           "Friendship": lambda c: -c.bond, "Type": lambda c: (TYPES.index(c.types[0]), -c.level)}[k])
         out.sort(key=lambda c: not c.fav)
         self.list.set(out)
+        self.homes = {e[0] for e in self.st.sanctuary}       # who lives in the sanctuary
 
     def fits(self, c):
         if self.pick and not self.pick(c):
@@ -233,7 +234,6 @@ class BoxScreen(Scene):
                 if c.item:
                     self.st.add_item(c.item)
                 self.st.box.remove(c)
-                self.st.sanctuary = [s for s in self.st.sanctuary if s[0] != c.uid]
                 self.st.bump("freed")
                 gift = "Bond Treat" if c.level > 15 else "Honey Drop"
                 self.st.add_item(gift)
@@ -254,7 +254,7 @@ class BoxScreen(Scene):
         surf.set_clip(None)
         text(surf, str(c.level), (r.x + 6, r.y + 3), "s", INK, shadow=EDGE)
         x = r.right - 20
-        for k, i in ((c.rare, "star"), (c.fav, "heart"), (bool(c.item), "bag")):
+        for k, i in ((c.rare, "star"), (c.fav, "heart"), (bool(c.item), "bag"), (c.uid in self.homes, "leaf")):
             if k:
                 icons.draw(surf, i, (x, r.y + 4), 16)
                 x -= 17
@@ -262,7 +262,7 @@ class BoxScreen(Scene):
     def draw(self, surf):
         self.hot = []
         surf.fill((38, 58, 66))
-        r = ui.window(surf, self.r, "%s  (%d)" % (self.title, len(self.st.box)), "box", self)
+        r = ui.window(surf, self.r, "%s  (%d)" % (self.title, len(self.list.items if self.pick else self.st.box)), "box", self)
         x = r.x
         text(surf, "Sorted by", (x, r.y + 6), "s", DIM)
         ui.button(surf, self, (x + 78, r.y, 118, 30), SORTS[self.sort], lambda: self.act("l"), size="s")

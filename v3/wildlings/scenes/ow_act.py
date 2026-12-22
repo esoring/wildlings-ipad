@@ -112,7 +112,7 @@ class Act:
     def hint_now(self):
         """(word, x, y) for the little sign over the thing in front of the player."""
         p = self.player
-        if p.moving or self.script:
+        if p.moving or self.script or self.game.top is not self:
             return None
         x, y = self.front()
         a = self.who_at(x, y)

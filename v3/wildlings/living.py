@@ -10,7 +10,7 @@ from .data import folk
 from .data.helpers import FOLK, FRIEND_LINES, WARDEN_LINES
 from .data.region import PLACES, ZONES
 from .data.items import ITEMS
-from .scenes import home
+from .scenes import home, sanctuary
 from .settings import DIRS, TILE
 
 STOPS = {"South shaft": (15, 41), "East shaft": (52, 28), "Upper gallery": (29, 13)}        # where the carts of the mine stop
@@ -158,6 +158,7 @@ class Living:
         self.bushes()
         self.decorate()
         self.umbrellas()
+        sanctuary.dress(self.ow)
         if self.ow.area.name == home.HOME:
             home.dress(self.ow)
         elif self.ow.area.name == "mine" and self.st.count("Rail Pass"):
@@ -501,6 +502,7 @@ class Living:
 
     def petted(self, a):
         self.st.bump("pets")
+        sanctuary.petted(self.st, a.id)
 
     # ------------------------------------------------------------------ wild ones
     def saw(self, w):

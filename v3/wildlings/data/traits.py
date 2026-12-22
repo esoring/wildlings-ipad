@@ -167,7 +167,8 @@ KINDS = {             # body plan -> kind: Wildlings of one kind can have eggs t
 
 
 def size_word(size):
-    return "tiny" if size < 0.86 else "small" if size < 0.94 else "huge" if size > 1.17 else "big" if size > 1.07 else ""
+    return "tiny" if size < 0.86 else "small" if size < 0.94 else "huge" if size > 1.17 else "big" if size > 1.07 else "medium"
+
 
 KIND_NAMES = {"field": "Field folk", "soft": "Soft folk", "sky": "Sky folk", "scale": "Scale folk", "water": "Water folk", "bug": "Small folk", "leaf": "Leaf folk",
               "stone": "Stone folk"}

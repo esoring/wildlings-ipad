@@ -221,7 +221,8 @@ class Draw:
         for q in self.everybody():
             q.draw_over(surf, cx, cy, self)
         self.draw_marks(surf, cx, cy)
-        if self.game.top is self or not self.game.top.opaque:
+        top = self.game.top
+        if top is self or not (top.opaque or getattr(top, "bare", False)):
             self.hud(surf, cx, cy)
 
     def everybody(self):

@@ -82,9 +82,9 @@ _f("fossil:0", "Stone Wing", "Two halves of a print. What was in it has flown aw
 _f("snowman:0", "Snowman That Never Melts", "First place. He is waiting for his agent.")
 _f("armor:0", "Quentin's Armour", "Squeaks at every quarter to. Loyal.")
 _f("globe:0", "Ottilie's Globe", "One island on it has the name you gave it.")
-_f("trophy:0", "Bronze Cup", "Chorus Cup, bronze league.")
+_f("trophy:2", "Bronze Cup", "Chorus Cup, bronze league.")
 _f("trophy:1", "Silver Cup", "Chorus Cup, silver league.")
-_f("trophy:2", "Gold Cup", "Chorus Cup, gold league. Your name is on it, almost spelled right.")
+_f("trophy:0", "Gold Cup", "Chorus Cup, gold league. Your name is on it, almost spelled right.")
 _f("flowerbed:0", "Prelude Flowers", "First prize of the spring festival. They never fade.")
 _f("trophy:3", "Port Chorus Fish Cup", "First prize of the summer festival. Smells a little.")
 _f("pumpkin:1", "Rondo Pumpkin", "First prize of the autumn festival. It is grinning.")
@@ -96,6 +96,6 @@ _f("show:music", "The Fifth Verse", "An empty page in a golden frame. If you sta
 
 START = [["rug:red", 14, 10], ["bed:0", 22, 6], ["table:0", 15, 9], ["chair:0", 14, 9], ["workbench:0", 10, 5], ["books:0", 13, 4]]      # what the twins leave you (tiles of the map)
 TROPHIES = {"mask": "show:mask", "metronome": "show:Quiet Bell", "champion": "show:Big Drum", "refrain": "show:music",            # story, cup, festivals
-            "bronze": "trophy:0", "silver": "trophy:1", "gold": "trophy:2", "fest0": "flowerbed:0", "fest1": "trophy:3", "fest2": "pumpkin:1", "fest3": "snowman:1"}
+            "bronze": "trophy:2", "silver": "trophy:1", "gold": "trophy:0", "fest0": "flowerbed:0", "fest1": "trophy:3", "fest2": "pumpkin:1", "fest3": "snowman:1"}
 RUGS = {"rug:red": ((168, 62, 70), (226, 178, 110)), "rug:blue": ((62, 98, 160), (150, 200, 226)), "rug:green": ((78, 128, 78), (206, 214, 130)), "rug:violet": ((86, 66, 130), (226, 196, 110))}
 RUG = (4, 3)
