@@ -138,12 +138,6 @@ def backdrop(name):
     return s.convert()
 
 
-def has_backdrop(name):
-    if not _scenes:
-        backdrop("meadow1")
-    return name in _scenes["s"]
-
-
 # ---------------------------------------------------------------- weather
 class Weather:
     """Rain, snow, sand and so on in front of the picture."""

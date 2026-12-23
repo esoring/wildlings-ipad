@@ -19,7 +19,7 @@ PLANS = {          # thing: (materials, how many come out, chimes needed)
     "Honeycomb": ({"Amber": 1, "Silk Thread": 1}, 1, 1), "Calm Spray": ({"Seashell": 2, "Glow Moss": 1}, 1, 1), "Bond Treat": ({"Soft Fluff": 1, "Seashell": 1, "Bright Feather": 1}, 1, 0), "Tuning Tonic": ({"Crystal Splinter": 1, "Glow Moss": 1}, 1, 3),
     "Sweet Incense": ({"Volcano Ash": 1, "Amber": 1}, 1, 2), "Feather Anklet": ({"Bright Feather": 4, "Gold Thread": 1}, 1, 3), "Iron Plate": ({"Iron Scrap": 6}, 1, 3), "Rain Cape": ({"Silk Thread": 4, "Seashell": 2}, 1, 2),
     "Berry Pouch": ({"Silk Thread": 2, "Soft Fluff": 2}, 1, 1), "Friend Ribbon": ({"Silk Thread": 3, "Gold Thread": 1}, 1, 2), "Moon Bead": ({"Glow Moss": 4, "Crystal Splinter": 2}, 1, 3), "Frost Fang": ({"Crystal Splinter": 3, "Iron Scrap": 2}, 1, 4),
-    "Tuning Fork": ({"Iron Scrap": 4, "Crystal Splinter": 3}, 1, 4), "Big Drum": ({"Driftwood": 5, "Silk Thread": 3}, 1, 4), "Echo Bell": ({"Old Gear": 3, "Gold Thread": 2}, 1, 5), "Glass Heart": ({"Sea Glass": 6, "Volcano Ash": 3}, 1, 5),
+    "Tuning Fork": ({"Iron Scrap": 4, "Crystal Splinter": 3}, 1, 4), "Big Drum": ({"Driftwood": 5, "Silk Thread": 3}, 1, 4), "Echo Bell": ({"Old Gear": 3, "Gold Thread": 2, "Crystal Splinter": 2}, 1, 5), "Glass Heart": ({"Sea Glass": 6, "Volcano Ash": 3}, 1, 5),
     "Ember Heart": ({"Volcano Ash": 6, "Amber": 3}, 1, 6), "Star Syrup": ({"Star Sand": 4, "Amber": 2, "Gold Thread": 1}, 1, 6),
 }
 

@@ -155,7 +155,6 @@ class BattleScene(Scene):
         self.dt = 0.0
         self.orb = None              # {"x","y","item","turn","open"}
         self.queue = []              # learning after the battle
-        self.caught = []
         self.levelbox = None
         self.last_hit = None
         self.closing = False
@@ -242,7 +241,10 @@ class BattleScene(Scene):
             if b.result:
                 break
             acts = yield from self.orders()
-            yield from self.play(b.turn(acts))
+            events = b.turn(acts)
+            for a in acts.values():
+                self.give_back(a)
+            yield from self.play(events)
         yield from self.wait(0.3)
         yield from self.ending()
 
@@ -357,7 +359,7 @@ class BattleScene(Scene):
             if a == "back":
                 if i > 0:
                     i -= 1
-                    acts.pop(spots[i], None)
+                    self.give_back(acts.pop(spots[i], {}))
                     self.plan.pop(spots[i], None)
                 continue
             acts[spots[i]] = self.plan[spots[i]] = a
@@ -476,6 +478,11 @@ class BattleScene(Scene):
     def take(self, item):
         if self.game.state:
             self.game.state.use_item(item)
+
+    def give_back(self, a):
+        """An orb or a remedy that was chosen but not used."""
+        if a.get("item") and not a.get("used") and self.game.state:
+            self.game.state.add_item(a["item"])
 
     def switch(self):
         i = yield from self.pick_member(self.who[1], must=False)
@@ -929,6 +936,8 @@ class BattleScene(Scene):
         m = self.mons.get(e["at"])
         if not m:
             return
+        if m.gone:
+            m.gone, m.grow, m.dy = False, 1.0, 0.0
         d = int(e["hp"] - m.goal)
         m.goal = e["hp"]
         self.sfx("heal")
@@ -1049,7 +1058,7 @@ class BattleScene(Scene):
         o["turn"] = 0
         self.sfx("orb_land")
         yield from self.wait(0.35)
-        for s in range(min(3, e["shakes"] + (0 if e["ok"] else 0))):
+        for s in range(min(3, e["shakes"])):
             self.sfx("orb_shake%d" % (s + 1))
             self.parts.add("p_note", o["x"] + 18, o["y"] - 20, 20, -70, 0.9, 22, light=(50, 40, 10))
             t = 0.0
@@ -1065,7 +1074,6 @@ class BattleScene(Scene):
             for k in range(8):
                 self.parts.add("p_note", o["x"] + random.uniform(-40, 40), o["y"], random.uniform(-30, 30), -120, 1.1, 24, delay=k * 0.05)
             m.gone = True
-            self.caught.append(e["c"])
             yield from self.say("*%s* sings along! It wants to come with you." % e["c"].name, 0.9)
             self.orb = None
         else:

@@ -819,12 +819,6 @@ W(151, "Lyrawyn", ["MYSTIC", "GALE"], 440, (110, 80, 100, 130), 3, 300,
   None, [(1, "Charm Song"), (50, "Starfall")])
 
 # ---------------------------------------------------------------- tables
-STARTERS = ["Emberkit", "Puddlet", "Sproutle"]
-STARTER_LINES = {
-    "Emberkit": ["Emberkit", "Flarelynx", "Pyrolynx"],
-    "Puddlet": ["Puddlet", "Torrentail", "Abyssurge"],
-    "Sproutle": ["Sproutle", "Thornback", "Elderoak"],
-}
 CHOIR = ["Vernalope", "Solstallion", "Equinoxen", "Boreowl"]
 LEGENDARY = {"Aetherion", "Solarion", "Noctyra", "Umbravex", "Nullaby", "Lyrawyn"} | set(CHOIR)
 

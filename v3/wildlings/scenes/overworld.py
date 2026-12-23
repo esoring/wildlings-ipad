@@ -644,7 +644,7 @@ class Overworld(Draw, Act, ui.Scene):
                 self.go_in(d)
                 return
             if n % 2 == 0:
-                st.explore(p.x, p.y)
+                st.explore(p.x, p.y, 2 if st.companion == "pip" else 1)
             z = a.zone(p.x, p.y)
             if z != self.zone:
                 self.enter_zone(z)
@@ -711,7 +711,7 @@ class Overworld(Draw, Act, ui.Scene):
     # ------------------------------------------------------------------ wild ones
     def spawn_wilds(self):
         a, m, p, st = self.area, self.area.map, self.player, self.state
-        if a.kind == "room" or a.name == "ferry" or self.living.calm_place():
+        if a.kind == "room" or a.name == "ferry":
             self.wilds = []
             return
         keep = []
@@ -833,12 +833,12 @@ class Overworld(Draw, Act, ui.Scene):
         from .battle import BattleScene
         st, p, a = self.state, self.player, self.area
         light = self.daylight() if a.outdoor else (255, 255, 255)
-        terrain = {"forest": "forest"}.get(a.zone(p.x, p.y), "meadow") if a.kind == "world" else "cave"
+        name = backdrop or a.backdrop(p.x, p.y, self.seasons)
+        terrain = name.rstrip("0123").replace("cityw", "city")          # the pictures are named after the grounds in battle/rules.py
         if not wild:
             kw.setdefault("coins", encounters.prize(foes, st) if coins is None else coins)
         b = encounters.build(st, foes, friends, size, kind, self.weather, terrain, **kw)
         self.battle = b
-        first_new = [t for t in foes for m in t.members]
         for t in foes:
             for m in t.members[:b.size[1]]:
                 if not wild:
@@ -848,7 +848,6 @@ class Overworld(Draw, Act, ui.Scene):
             self.after_battle(b, r)
             if done:
                 done(r)
-        name = backdrop or a.backdrop(p.x, p.y, self.seasons)
         place = a.zone(p.x, p.y)
         sc = BattleScene(self.game, b, end, name, light, music, before=before, after=after, place=place)
         self.sfx("encounter")
@@ -858,7 +857,6 @@ class Overworld(Draw, Act, ui.Scene):
         self.player.path = []
         self.tap_goal = None
         self.game.push(ui.Fade(self.game, lambda: self.game.stack.insert(self.game.stack.index(self) + 1, sc), "battle", 0.42, focus=(int(gx - cx), int(gy - cy) - 24)))
-        return first_new
 
     def after_battle(self, b, r):
         st = self.state
@@ -921,12 +919,10 @@ class Overworld(Draw, Act, ui.Scene):
         self.wilds = [o for o in self.wilds if o is w or o.c not in group]
         self.quiet_t = 2.2
         b = self.battle
+        if b.caught:
+            self.run_script(self.new_friends(b.caught))
         if r == "lose":
             self.run_script(self.faint())
-            return
-        got = b.caught if isinstance(b.caught, list) else [b.caught] if b.caught else []
-        if got:
-            self.run_script(self.new_friends(got))
         if r == "win":
             self.state.bump("won_" + self.zone)
             self.living.loot(b)
@@ -986,8 +982,11 @@ class Overworld(Draw, Act, ui.Scene):
         if soft and st.time - self.saved_at < 30:
             return
         self.saved_at = st.time
-        st.save()
-        self.save_t = 1.6
+        problem = st.save()
+        if problem:
+            self.game.toast("Not saved", problem, "save", "rose", "no")
+        else:
+            self.save_t = 1.6
 
     def add_rep(self, who, n):
         st = self.state

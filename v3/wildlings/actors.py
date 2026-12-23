@@ -9,7 +9,6 @@ from . import creature_gfx, fx, icons, land, people_gfx, ui
 from .settings import DIRS, OPPOSITE, TILE
 
 WALK, RUN, SNEAK = 0.205, 0.118, 0.36        # seconds for one tile
-EMOTES = {"!": "bang", "?": "ask", "...": "dots"}
 
 
 def toward(ax, ay, bx, by):

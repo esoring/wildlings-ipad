@@ -307,8 +307,8 @@ class Teller:
             st.bump("quests_main" if q.main else "quests")
             st.journal.append([q.id, int(st.clock)])
             if q.id in ("B1", "C1") and not st.count("Glider"):      # whoever begins with another story shall fly, too
-                st.letters.append([clock.day_number(st.clock), "Pip", "Dear {player}! I found this on our roof. I have NO idea whose it is. It folds out in a second, and you can fly to any town you already know with it. "
-                                   "You choose the town on the map, under the open sky. I have not tried it. Definitely not. Say hello to the clouds! - Pip", "Glider", 1])
+                st.letters.append([clock.day_number(st.clock), "Pip", "I found this on our roof. I have NO idea whose it is. It folds out in a second, and you can fly to any town you already know with it. "
+                                   "You choose the town on the map, under the open sky. I have not tried it. Definitely not. Say hello to the clouds!", "Glider", 1])
                 self.ow.game.toast("A letter from Pip", "There is something heavy in it. It is in your journal.", "gift", "paper", "page")
             if st.tracked == q.id:
                 st.tracked = ""
@@ -321,8 +321,6 @@ class Teller:
                 self.ow.game.toast(q.title, "New side mission", "quest", "window", "quest")
                 if not st.tracked:
                     st.tracked = q.id
-            if new:
-                st.steps[q.id] = n
         self.ow.autosave()
 
     def marks(self):
@@ -334,10 +332,6 @@ class Teller:
             if s.on[0] == "talk" and self.open_now(s) and self.in_place(s, s.on[1]):
                 out[s.on[1]] = "main" if q.main else "side"
         return out
-
-
-def chapter_list(story):
-    return [QUESTS[k] for k in ORDER if QUESTS[k].story == story]
 
 
 def load_all():

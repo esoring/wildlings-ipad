@@ -146,7 +146,7 @@ def lessons(L, s, a, who):
         return
     d, p = todo[i]
     st.coins -= p
-    st.recipes.append(d)
+    st.recipes.add(d)
     L.ow.sfx("learn")
     need = ", ".join("%d %s" % (n, m) for m, n in cooking.RECIPES[d].items())
     yield from s.tell("You have learned a recipe: *%s*!" % d, "It takes: " + need + ".")
@@ -189,7 +189,7 @@ def role_inn(L, s, a, k):
 def role_honey(L, s, a, k):
     from .scenes.shop import Shop
     yield from small(L, s, a, k)
-    yield from s.scene(Shop(L.game, [("Wild Honey", 60), ("Honey Drop", 90), ("Honeycomb", 260), ("Royal Honey", 800), "Honey Cake", "Berry Pouch"], "Honey from the woods", False, 1.0, a.look))
+    yield from s.scene(Shop(L.game, [("Wild Honey", 60), ("Honey Drop", 130), ("Honeycomb", 340), ("Royal Honey", 800), "Honey Cake", "Berry Pouch"], "Honey from the woods", False, 1.0, a.look))
 
 
 def role_odette(L, s, a, k):
@@ -634,7 +634,7 @@ def role_basil(L, s, a, k):
         yield from s.give("Cooking Pot")
         for d in cooking.FIRST:
             if d not in st.recipes:
-                st.recipes.append(d)
+                st.recipes.add(d)
         st.set("cooking")
         for n, m in (("Wheat", 4), ("Blushberry", 2), ("Mushroom", 3)):
             st.add_item(n, m)

@@ -80,8 +80,7 @@ def fetch_runtime():
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         print("downloading", rel)
-        with urllib.request.urlopen(RAW + rel) as r, open(dest, "wb") as f:
-            shutil.copyfileobj(r, f)
+        dest.write_bytes(urllib.request.urlopen(RAW + rel).read())
 
 
 def replace_once(text, old, new, what):

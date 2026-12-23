@@ -8,7 +8,6 @@ from .creature import MAX_LEVEL, RARE_CHANCE, Creature
 from .data import habitats
 from .data.species import LEGENDARY, SPECIES, evo_by_level
 
-CHAPTERS = 24
 # species that behave in a certain way; the rest go by their type
 TEMPER = {
     "fierce": {"Joeyjab", "Beetlit", "Dunefin", "Gargoling", "Magmite", "Hissling", "Stinglet", "Cinderwing", "Mantling", "Webbit", "Pinchell", "Runeguard", "Frostling"},
@@ -194,6 +193,9 @@ def build(st, theirs, friends=(), size=None, kind="trainer", weather="clear", te
         size = (a, b)
     kw.setdefault("xp_target", target_level(st) + 2)
     rules = set(st.rules)
+    if st.difficulty == "hard" and kind != "wild":
+        for t in theirs:
+            t.ai, t.items = min(3, t.ai + 1), t.items or ["Honeycomb"]
     return Battle(ours, theirs, size=size, kind=kind, weather=weather if weather != "none" else "clear", phase=st.phase, terrain=terrain, difficulty=st.difficulty,
                   cap=level_cap(st), harmony=min(GAUGE, st.harmony), buffs=st.active_buffs(), team_xp=settings.opt["team_xp"], no_items="no_items" in rules and kind != "wild",
                   seen={s for s, e in st.dex.items() if e[1]}, **kw)

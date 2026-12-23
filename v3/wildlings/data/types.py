@@ -93,40 +93,9 @@ WEATHER_POWER = {
 }
 
 # time phase -> type -> damage multiplier
-TIME_POWER = {
-    "night": {"SHADE": 1.25, "SPIRIT": 1.25, "MYSTIC": 1.1},
-    "dusk": {"SHADE": 1.1, "SPIRIT": 1.1},
-    "day": {"GRASS": 1.1, "BUG": 1.1},
-    "dawn": {"MYSTIC": 1.1},
-}
 
 # what a battle says about the conditions at the start
-WEATHER_INTRO = {
-    "sunny": "The sunlight is harsh! Fire moves are stronger, Water moves are weaker.",
-    "rain": "It's raining! Water moves are stronger, Fire moves are weaker.",
-    "storm": "A thunderstorm rages! Volt moves are much stronger.",
-    "snow": "Snow is falling! Frost moves are stronger.",
-    "fog": "A thick fog hangs low. Moves are less accurate; Spirit moves are stronger.",
-    "sand": "A sandstorm is blowing! Stone and Earth moves are stronger.",
-    "ash": "Volcanic ash is falling! Fire and Toxic moves are stronger.",
-}
-NIGHT_INTRO = "It's night. Shade and Spirit moves are stronger."
 
 # which wild Wildlings show up more often in which conditions (weight multipliers by type)
-WEATHER_SPAWN = {
-    "sunny": {"FIRE": 2.0, "GRASS": 1.5, "BUG": 1.3},
-    "rain": {"WATER": 2.0, "BUG": 1.3, "TOXIC": 1.3},
-    "storm": {"VOLT": 3.0, "GALE": 1.5, "WATER": 1.5},
-    "snow": {"FROST": 2.5},
-    "fog": {"SPIRIT": 2.5, "SHADE": 1.8},
-    "sand": {"EARTH": 2.0, "STONE": 2.0},
-    "ash": {"FIRE": 2.0, "TOXIC": 1.5},
-}
-TIME_SPAWN = {
-    "night": {"SHADE": 2.5, "SPIRIT": 2.5, "MYSTIC": 1.5, "BUG": 0.6, "GRASS": 0.7},
-    "dusk": {"SHADE": 1.5, "SPIRIT": 1.5},
-    "day": {"BUG": 1.3, "GRASS": 1.2, "SHADE": 0.6, "SPIRIT": 0.6},
-    "dawn": {"GALE": 1.4, "MYSTIC": 1.3},
-}
 
 TYPE_NAMES = {t: t.capitalize() for t in TYPES}

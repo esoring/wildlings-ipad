@@ -13,38 +13,89 @@
             window.addEventListener(ev, unlock, true);
         });
 
+        // Lines break and servers are busy, but the runtime asks for each file only once. So the page asks again ...
+        function pause() { return new Promise(function (go) { setTimeout(go, 3000); }); }
+        var get = window.fetch;
+        window.fetch = async function (url, how) {
+            while (true) {
+                try {
+                    var r = await get(url, how);
+                    if (r.ok && !/\.wasm$/.test(url)) return new Response(await r.arrayBuffer(), r);      // wasm is compiled while it comes in
+                    if (r.status < 429) return r;
+                    window.wlWhy = "HTTP " + r.status;
+                } catch (x) { window.wlWhy = String(x); }
+                await pause();
+            }
+        };
+        // ... or starts over, when Python itself did not arrive. By then the game pack is safe, so that is quick.
+        window.wlAgain = function (times) {
+            history.replaceState(times, "");        // outlives the reload, also where nothing can be stored
+            window.onbeforeunload = null;           // the runtime would ask whether to leave
+            location.reload();
+        };
+        var over = false;
+        ["error", "unhandledrejection"].forEach(function (ev) {
+            window.addEventListener(ev, function (e) {
+                if (window.python || e.target.tagName && e.target.tagName !== "SCRIPT") return;
+                e.stopImmediatePropagation();       // the runtime would show an alert
+                window.wlWhy = String(e.reason || e.message || e.target.src);
+                if (over) return;
+                over = true;
+                if (+history.state > 2) window.wlFailed = true;         // three times are enough, now the player decides
+                else window.wlGame.then(pause).then(function () { return fetch(location.href, { cache: "no-store" }); }).then(function () {
+                    if (!window.python) wlAgain(+history.state + 1);
+                });
+            }, true);
+        });
+
         // The game pack comes in beside Python instead of after it, and stays in the browser for the next visit.
+        // After a break it goes on where it was, for as long as the page is open.
         async function fetcher(e) {
-            var url = e.data, store = null, res, chunk, pos = 0;
-            try { store = await caches.open("wildlings3"); res = await store.match(url); } catch (x) {}
-            var kept = !!res;
-            if (!kept) res = await fetch(url);
-            var size = +res.headers.get("Content-Length"), all = new Uint8Array(size), reader = res.body.getReader();
-            if (!res.ok || !size) throw new Error("HTTP " + res.status);
-            while (!(chunk = await reader.read()).done) {
-                all.set(chunk.value, pos);
-                pos += chunk.value.length;
-                postMessage(pos);
+            var url = e.data, store = null, kept = null, all = null, size = 0, pos = 0, res, reader, chunk, tag, stop, timer;
+            function alive() { clearTimeout(timer); timer = setTimeout(function () { stop.abort(); }, 30000); }      // a dead line may just keep quiet
+            try { store = await caches.open("wildlings3"); kept = await store.match(url); } catch (x) {}
+            var fresh = store && !kept;
+            while (true) {
+                try {
+                    stop = new AbortController();
+                    alive();
+                    res = kept || await fetch(url, { signal: stop.signal, headers: pos ? { "Range": "bytes=" + pos + "-", "If-Range": tag } : {} });
+                    kept = null;
+                    if (!res.ok || !+res.headers.get("Content-Length")) throw new Error("HTTP " + res.status);
+                    if (res.status !== 206) {
+                        all = new Uint8Array(size = +res.headers.get("Content-Length"));
+                        tag = res.headers.get("ETag");
+                        pos = 0;
+                    }
+                    reader = res.body.getReader();
+                    while (!(chunk = await reader.read()).done) {
+                        alive();
+                        all.set(chunk.value, pos);
+                        pos += chunk.value.length;
+                        postMessage(pos);
+                    }
+                    if (pos === size) break;
+                } catch (x) { postMessage(String(x)); }
+                await pause();
             }
-            if (pos !== size) throw new Error("incomplete");
-            var copy = store && !kept ? new Response(all, { headers: { "Content-Length": size } }) : null;
-            postMessage(all.buffer, [all.buffer]);
-            if (copy) {
+            clearTimeout(timer);
+            if (fresh) try {
                 for (var old of await store.keys()) await store.delete(old);
-                await store.put(url, copy);
-            }
+                await store.put(url, new Response(all, { headers: { "Content-Length": size } }));
+            } catch (x) {}              // no room: it comes from the net again next time
+            postMessage(all.buffer, [all.buffer]);
         }
         window.wlGot = 0;
         window.wlGame = new Promise(function (ok, no) {
-            var w = new Worker(URL.createObjectURL(new Blob([fetcher + "\nonmessage = function (e) { fetcher(e).catch(function (x) { postMessage(String(x)); }); };"])));
+            var w = new Worker(URL.createObjectURL(new Blob([pause + "\n" + fetcher + "\nonmessage = fetcher;"])));
             w.onmessage = function (e) {
                 if (typeof e.data === "number") window.wlGot = e.data;
-                else if (typeof e.data === "string") no(new Error(e.data));
+                else if (typeof e.data === "string") window.wlWhy = e.data;
                 else ok(e.data);
             };
             w.onerror = no;
             w.postMessage(new URL("wildlings.apk?v={{VERSION}}", document.baseURI).href);
         });
-        window.wlGame.catch(function (x) { window.wlFailed = String(x); });
+        window.wlGame.catch(function (x) { window.wlFailed = true; window.wlWhy = x.message; });
     })();
     </script>

@@ -9,6 +9,7 @@ from .data.items import ITEMS
 from .settings import MAX_PARTY
 
 SLOTS = (1, 2, 3)
+NO_ROOM = "There is no room to save on this device."
 FOG_W, FOG_H = 38, 26            # cells of 8 x 8 tiles on the world map
 # name: default; lists, dicts and sets are copied for each new game
 FIELDS = dict(
@@ -36,6 +37,7 @@ class State:
         self.seed = random.getrandbits(30)
         self.party, self.box = [], []
         self.slot = 1
+        self.saved = 0                       # time of the last save, as the slot has it
         self._fog = None
 
     # ---------------------------------------------------------------- flags and counters
@@ -120,12 +122,6 @@ class State:
                 return c
         return None
 
-    def first_alive(self):
-        for i, c in enumerate(self.party):
-            if not c.fainted:
-                return i
-        return None
-
     def heal_party(self):
         for c in self.party:
             c.heal_full()
@@ -165,10 +161,6 @@ class State:
                     new += 1
         return new
 
-    def explored(self, x, y):
-        cx, cy = int(x) // 8, int(y) // 8
-        return 0 <= cx < FOG_W and 0 <= cy < FOG_H and bool(self.fog_bits()[cy * FOG_W + cx])
-
     # ---------------------------------------------------------------- saving
     def to_dict(self):
         if self._fog is not None:
@@ -199,18 +191,23 @@ class State:
 
     def meta(self):
         """What the title screen shows about a slot."""
-        return {"name": self.name, "time": int(self.time), "chimes": len(self.chimes), "score": self.score, "place": self.map, "zone": self.ship or "", "look": self.look,
+        return {"name": self.name, "time": int(self.time), "chimes": len(self.chimes) + self.has("prologue_done"), "score": self.score, "place": self.map, "zone": self.ship or "", "look": self.look,
                 "team": [[c.species, c.level, c.rare] for c in self.party], "caught": self.caught_count(), "day": clock.day_number(self.clock),
                 "difficulty": self.difficulty, "saved": int(_time.time()), "done": sum(1 for v in self.steps.values() if v == "done")}
 
-    def save(self, slot=None):
-        slot = slot or self.slot
+    def save(self):
+        """Returns "" when it worked, or what to tell the player."""
+        slot = self.slot
+        if (slot_meta(slot) or {}).get("saved", 0) > self.saved:
+            return "This adventure is further on in another window. Go on playing there."
         old = store.load("slot%d" % slot)
         if old:
             store.save("slot%d_old" % slot, old)
-        ok = store.save("slot%d" % slot, json.dumps(self.to_dict(), separators=(",", ":")))
-        store.save("slot%d_meta" % slot, json.dumps(self.meta(), separators=(",", ":")))
-        return ok
+        meta = self.meta()
+        if not (store.save("slot%d" % slot, json.dumps(self.to_dict(), separators=(",", ":"))) and store.save("slot%d_meta" % slot, json.dumps(meta, separators=(",", ":")))):
+            return NO_ROOM
+        self.saved = meta["saved"]
+        return ""
 
     @classmethod
     def read(cls, raw, slot):
@@ -233,6 +230,7 @@ class State:
             raw = store.load(key)
             s = cls.read(raw, slot) if raw else None
             if s:
+                s.saved = (slot_meta(slot) or {}).get("saved", 0)
                 return s
         return None
 

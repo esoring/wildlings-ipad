@@ -481,9 +481,9 @@ def f_home(s):
     yield from s.warp("prelude:18,14", "down", "white")
     day = clock.day_number(st.clock)
     st.letters += [
-        [day, "Reverie", "To whoever woke up the whole land: I was asleep. You woke me up, too. That has not happened to me for six years. Come to *Castle Cadenza* and do it again. - Reverie, champion (for the time being)", "", 0],
-        [day, "Professor Linden", "Dear {player}, since that night old Wildlings have been seen everywhere that I only know from drawings! I have written down all the rumours for you. Look under \"side missions\" in your journal. And do take some orbs with you!", "Prism Orb", 5],
-        [day, "Basil", "Sailor! The soup is still warm. Your room is always free. And whoever comes home with less than two new recipes does the washing up. - B.", "Honey Cake", 3]]
+        [day, "Reverie", "So you are the one who woke up the whole land. I was asleep. You woke me up, too. That has not happened to me for six years. Come to *Castle Cadenza* and do it again. I am still the champion, for the time being.", "", 0],
+        [day, "Professor Linden", "Since that night, old Wildlings have been seen everywhere that I only know from drawings! I have written down all the rumours for you. Look under \"side missions\" in your journal. And do take some orbs with you!", "Prism Orb", 5],
+        [day, "Basil", "Sailor! The soup is still warm. Your room is always free. And whoever comes home with less than two new recipes does the washing up.", "Honey Cake", 3]]
     s.game.toast("Three letters", "They are in your journal.", "gift", "paper", "page")
     yield from s.tell("The stories have been told. But the land goes on singing, and there is still a great deal in it that nobody has found yet.|"
                       "A champion is yawning in *Castle Cadenza*. The *gold cup* is waiting in Port Chorus. The *Undersong* still has no bottom. And old Wildlings are abroad again.")

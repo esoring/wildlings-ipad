@@ -9,7 +9,6 @@ SCREEN_W, SCREEN_H = 960, 640
 TILE = 32
 FPS = 60
 TITLE = "Wildlings 3.0: The Stolen Song"
-VERSION = "3.0"
 MAX_PARTY = 6
 DIRS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
 OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
@@ -36,7 +35,7 @@ PAD_ACTIONS = {pygame.K_UP: "up", pygame.K_DOWN: "down", pygame.K_LEFT: "left", 
 DEFAULTS = {
     "music": 7, "sound": 8, "text_speed": "normal", "battle_speed": 1.0, "battle_fx": "full", "auto_run": False,
     "minimap": True, "quest_arrow": True, "big_text": False, "contrast": False, "flashes": True, "shake": True,
-    "team_xp": True, "autosave": True, "particles": "full", "skip_seen": True, "type_hints": True, "clock24": True,
+    "team_xp": True, "autosave": True, "particles": "full", "type_hints": True, "clock24": True,
     "friend_orders": False,
 }
 TEXT_SPEEDS = {"slow": 28, "normal": 55, "fast": 110, "instant": 100000}

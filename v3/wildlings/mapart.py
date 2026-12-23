@@ -139,11 +139,6 @@ def mini(seasons, bits):
     return _view["mini"]
 
 
-def forget():
-    _view.update(tag=None, pic=None, bits=None, mini=None)
-    _base.update(tag=None, pic=None)
-
-
 def face(look, size, ring=(255, 255, 255), back=(70, 92, 140)):
     """A round button with somebody's face."""
     from . import people_gfx

@@ -455,4 +455,3 @@ TRAINERS = {
 }
 
 # old champions and special people one can challenge after the finale come from the quests
-SHOPS_AT_NIGHT = True

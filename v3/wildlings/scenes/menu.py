@@ -83,19 +83,18 @@ class MainMenu(Scene):
         self.game.push(Deeds(self.game))
 
     def save(self):
-        ok = self.st.save()
+        problem = self.st.save()
         self.saved = 2.0
-        self.sfx("achieve" if ok else "no")
-        self.game.toast("Saved" if ok else "Not saved", "Slot %d. Sleep well!" % self.st.slot if ok else "There is no room to save on this device.", "save", "window" if ok else "rose", None)
+        self.sfx("no" if problem else "achieve")
+        self.game.toast("Not saved" if problem else "Saved", problem or "Slot %d. Sleep well!" % self.st.slot, "save", "rose" if problem else "window", None)
+        return not problem
 
     def options(self):
         self.game.push(Options(self.game))
 
     def title(self):
         def done(i):
-            if i == 0:
-                self.st.save()
-            if i in (0, 1):
+            if i == 1 or i == 0 and self.save():
                 from .title import Title
                 audio.stop_music()
                 self.game.state = self.game.overworld = None
@@ -120,7 +119,7 @@ class MainMenu(Scene):
             text(surf, n, (q.centerx, q.bottom - 36), "l", INK if on else DIM, "center", shadow=EDGE if on else None)
             if n == "Team" and any(c.free_talents() for c in st.party):
                 icons.draw(surf, "quest", (q.right - 34, q.y + 8), 26)
-            if n == "Journal" and st.letters:
+            if n == "Journal" and any(l[3] for l in st.letters):
                 icons.draw(surf, "quest", (q.right - 34, q.y + 8), 26)
             self.zone(q, lambda i=i: self.go(i))
         # who, where, when
@@ -407,7 +406,7 @@ ROWS = [       # key, label, values (None = 0..10), names, help
     ("friend_orders", "Friends in battle", (False, True), ("Decide themselves", "Follow my orders"), "Who gives the orders to a friend who fights beside you?"),
     ("auto_run", "Always run", (False, True), BOOL, "The run key then makes you walk."), ("minimap", "Little map", (False, True), BOOL, "The little map in the corner."),
     ("quest_arrow", "Quest arrow", (False, True), BOOL, "Shows the way to the goal of the quest you follow."), ("type_hints", "Battle hints", (False, True), BOOL, "Shows how well a move works against a foe you know."),
-    ("team_xp", "Team learns together", (False, True), BOOL, "Everybody gets experience, not only those who fought."), ("skip_seen", "Short intros", (False, True), BOOL, "Shorter intros for Wildlings you have met before."),
+    ("team_xp", "Team learns together", (False, True), BOOL, "Everybody gets experience, not only those who fought."),
     ("autosave", "Save by itself", (False, True), BOOL, "Saves once a minute, and whenever you finish something."), ("clock24", "24-hour clock", (False, True), BOOL, "18:30 or 6:30 pm."),
     ("big_text", "Big text", (False, True), BOOL, "Small texts are written larger."), ("contrast", "High contrast", (False, True), BOOL, "Darker windows behind the text."),
     ("flashes", "Flashes of light", (False, True), BOOL, "Turn this off if bright flashes bother you."), ("shake", "Shaking picture", (False, True), BOOL, "Turn this off if it makes you dizzy."),

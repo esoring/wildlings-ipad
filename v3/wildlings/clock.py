@@ -47,10 +47,6 @@ def phase(t):
     return "night"
 
 
-def is_night(t):
-    return phase(t) == "night"
-
-
 def clock_text(t, h24=True):
     m = int(minute_of_day(t))
     if h24:

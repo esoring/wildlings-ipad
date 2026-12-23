@@ -6,10 +6,9 @@ All chance comes from self.rng, so a battle can be repeated exactly.
 """
 import random
 
-from ..creature import MAX_LEVEL, RARE_CHANCE, xp_for_level, yields_xp
+from ..creature import MAX_LEVEL, xp_for_level, yields_xp
 from ..data.items import ITEMS
 from ..data.moves import MOVES, STAT_WORDS
-from ..data.species import LEGENDARY
 from ..data.traits import ABILITIES
 from . import rules as R
 
@@ -26,7 +25,7 @@ DIFFICULTY = {"story": (0.75, 1.15), "normal": (1.0, 1.0), "hard": (1.12, 0.95)}
 class Team:
     """Someone with Wildlings: the player, a friend, a trainer, or the wild."""
 
-    def __init__(self, name, members, look=None, ai=1, human=False, wild=False, items=(), talks=None, crescendo=False, limit=6):
+    def __init__(self, name, members, look=None, ai=1, human=False, wild=False, items=(), talks=None, crescendo=False):
         self.name, self.members, self.look = name, list(members), look
         self.ai, self.human, self.wild = ai, human, wild
         self.items = list(items)            # names of care items a trainer may use
@@ -145,7 +144,7 @@ class Battle:
         self.echo = [None, None]            # last attacking type of each side: (type, place, round)
         self.place = [[None] * self.size[0], [None] * self.size[1]]
         self.result = None
-        self.caught = None
+        self.caught = []
         self.fell = []                      # foes that fainted, for rewards and statistics
         self.ev = []
         self.stats = {"combos": 0, "crits": 0, "cres": 0, "turns": 0, "lost": 0, "max_dmg": 0}
@@ -349,6 +348,7 @@ class Battle:
 
     # ------------------------------------------------------------ items and orbs
     def _item(self, f, a):
+        a["used"] = True
         name, d = a["item"], ITEMS[a["item"]]
         who = f.team.members[a["on"]] if "on" in a else f.c
         g = next((x for x in self.place[f.side] if x and x.c is who), None)
@@ -376,13 +376,14 @@ class Battle:
             if f:
                 self.out("status", at=f.at, st=None)
 
-    def catch_chance(self, item, f):
-        """0..1 for throwing this orb at a wild Wildling now."""
+    def catch_chance(self, item, f, begun=0):
+        """0..1 for throwing this orb at a wild Wildling now (begun=1: the round has been counted already)."""
+        past = self.round - begun
         d, c = ITEMS[item], f.c
         if d["mult"] >= 255:
             return 1.0
         mult, sp = d["mult"], d.get("special")
-        if sp == "swift" and self.round == 0:
+        if sp == "swift" and past == 0:
             mult = 4.0
         elif sp == "moon" and (self.phase in ("night", "dusk") or self.terrain in ("cave", "ice", "ruins")):
             mult = 2.8
@@ -393,7 +394,7 @@ class Battle:
         elif sp == "sleep" and c.status == "sleep":
             mult = 3.2
         elif sp == "patience":
-            mult = min(3.5, 1.0 + 0.3 * self.round)
+            mult = min(3.5, 1.0 + 0.3 * past)
         p = (c.data["catch"] / 255) ** 0.75 * (1 - 0.72 * c.hp / f.max_hp) * mult
         p *= 1.9 if c.status == "sleep" else 1.4 if c.status else 1.0
         p *= max(0.65, 1.22 - c.level / 130)
@@ -413,7 +414,8 @@ class Battle:
             g = next(iter(self.fighters(1)), None)
             if not g:
                 return
-        p = self.catch_chance(a["item"], g)
+        a["used"] = True
+        p = self.catch_chance(a["item"], g, 1)
         step = p ** (1 / 3)
         shakes = 0
         while shakes < 3 and self.rng.random() < step:
@@ -421,7 +423,7 @@ class Battle:
         ok = shakes == 3
         self.out("orb", at=g.at, item=a["item"], shakes=shakes, ok=ok, c=g.c)
         if ok:
-            self.caught = g.c
+            self.caught.append(g.c)
             g.c.orb = a["item"]
             if ITEMS[a["item"]].get("special") == "home":
                 g.c.bond = max(g.c.bond, 130)
@@ -694,7 +696,7 @@ class Battle:
             self.say("It's not very effective...", quick=True, eff=-1)
         if saved:
             self.say("%s held on for you!" % g.name if saved == "friendship" else "%s held on with %s!" % (g.name, saved))
-        if g.shield > 0 and (eff > 1 or crit or m.get("_cres")):
+        if g.shield > 0 and (eff > 1 or crit):
             self._crack(g)
         if g.boss:
             self._phases(g)
@@ -980,7 +982,7 @@ class Battle:
         me = next((t for t in self.teams[0] if t.human), None)
         if not me:
             return
-        base = yields_xp(g.c) * g.c.level / 7 * factor * (1.4 if self.kind != "wild" else 1.0) * (2.5 if g.boss else 1.0) * (1.25 if "xp" in self.buffs else 1.0)
+        base = yields_xp(g.c) * g.c.level / 7 * factor * (1.4 if self.kind != "wild" else 1.0) * (2.5 if g.boss else 1.0) * (1.25 if "xp" in self.buffs else 1.0) * (1.1 if any(t.name == "Orrin" for t in self.teams[0]) else 1.0)
         fought = [m for m in me.members if m.uid in me.met and not m.fainted]
         for i, m in enumerate(me.members):
             if m.fainted:
@@ -1014,10 +1016,6 @@ class Battle:
             self.result = "win"
         elif not us:
             self.result = "lose"
-        for s in (0, 1):
-            for p, f in enumerate(self.place[s]):
-                if f and f.down and not self.result and not self.bench(s, p):
-                    self.place[s][p] = f
 
     def _end_of_round(self):
         if self.round == R.TIRED and self.boss and self.boss["_in"]:
@@ -1065,11 +1063,3 @@ class Battle:
         if me and any(m.item and ITEMS[m.item].get("coins") and m.uid in me.met for m in me.members):
             n *= 1.5
         return int(n * (1.5 if "coins" in self.buffs else 1.0))
-
-
-def rare_chance(luck=1.0):
-    return RARE_CHANCE * luck
-
-
-def is_great(c):
-    return c.species in LEGENDARY

@@ -601,8 +601,7 @@ class Dialogue(Scene):
 
     def tap(self, pos):
         if self.asking:
-            if not super().tap(pos) and self.cancel is None:
-                return True
+            super().tap(pos)
             return True
         self.act("a")
         return True

@@ -235,15 +235,6 @@ LADDERS = {
 }
 
 # a short label for menus
-def move_kind(mv):
-    if mv["power"] > 0:
-        return "Attack"
-    if mv.get("weather"):
-        return "Weather"
-    if mv.get("heal"):
-        return "Healing"
-    return "Status"
-
 # ---------------------------------------------------------------------------
 # New in 3.0: six stats, physical and special moves, moves for two against two.
 #   cat            "phys" (Attack against Defense), "spec" (Magic against Will) or "status"

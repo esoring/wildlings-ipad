@@ -9,7 +9,7 @@ from ..creature import MAX_LEVEL, STATUS_NAMES, xp_for_level
 from ..data.items import ITEMS
 from ..data.moves import CAT_NAMES, MOVES
 from ..data.species import SPECIES, evo_hint, evolutions, family
-from ..data.traits import ABILITIES, KIND_NAMES, PERSONALITIES, STAT_NAMES, STAT_SHORT, STATS, TALENT_LEVELS, TALENTS
+from ..data.traits import ABILITIES, KIND_NAMES, PERSONALITIES, STAT_NAMES, STATS, TALENT_LEVELS, TALENTS
 from ..data.types import TYPE_COLORS, TYPE_NAMES
 from ..settings import SCREEN_H, SCREEN_W
 from ..ui import DIM, EDGE, GOLD, INK, OFF, Scene, text
@@ -273,9 +273,6 @@ class Summary(Scene):
     def update(self, dt):
         super().update(dt)
         self.anim.update(dt)
-
-    def tap(self, pos):
-        return super().tap(pos)
 
     # ---------------------------------------------------------------- drawing
     def draw(self, surf):

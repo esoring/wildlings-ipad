@@ -2,7 +2,6 @@
 
 STATS = ("hp", "atk", "def", "mag", "res", "spd")
 STAT_NAMES = {"hp": "HP", "atk": "Attack", "def": "Defense", "mag": "Magic", "res": "Will", "spd": "Speed"}
-STAT_SHORT = {"hp": "HP", "atk": "ATK", "def": "DEF", "mag": "MAG", "res": "WIL", "spd": "SPD"}
 
 # ---------------------------------------------------------------- abilities
 # Every key is a rule the battle knows (see battle/core.py):
@@ -17,7 +16,7 @@ STAT_SHORT = {"hp": "HP", "atk": "ATK", "def": "DEF", "mag": "MAG", "res": "WIL"
 #   aura x  partner's damage                               shield x       partner takes less
 #   combo x duo combos                                     note n         Harmony notes on entering
 #   crit x, acc x, slow_last x (moves last, hits harder)   mirror  hands ailments back      cure chance per turn
-#   drain x heals from damage dealt                        thick (halves chosen types)      field: works on the road
+#   drain x heals from damage dealt                        thick (halves chosen types)
 ABILITIES = {
     "Last Ember": dict(desc="Fire moves grow by half when HP runs low.", low="FIRE"),
     "High Tide": dict(desc="Water moves grow by half when HP runs low.", low="WATER"),
@@ -74,7 +73,7 @@ ABILITIES = {
     "Snow Caller": dict(desc="Brings snow when it comes in.", summon="snow"),
     "Sand Caller": dict(desc="Brings a sandstorm when it comes in.", summon="sand"),
     "Mist Caller": dict(desc="Brings fog when it comes in.", summon="fog"),
-    "Treasure Nose": dict(desc="Finds hidden things on the road more often.", field="nose", crit=1.3),
+    "Treasure Nose": dict(desc="Finds hidden things on the road more often.", crit=1.3),
     "Night Owl": dict(desc="A fifth stronger at dusk and at night.", night=1.2),
     "Early Bird": dict(desc="A fifth stronger at dawn and by day.", dawn=1.2),
     # the great ones

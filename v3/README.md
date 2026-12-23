@@ -141,11 +141,13 @@ wildlings/
   data/                Wildlings, moves, items, places, people, texts
   assets/              baked pictures, music and sounds
 tools/                 programs that paint, compose, build and check
-tests/fuzz_battle.py   thousands of random battles that check the rules
+tests/                 a player that goes through the whole game, and thousands of random battles
 ```
 
 - `python tools/check.py` checks the content: every quest can be reached, everybody stands somewhere
   they can stand, saved games survive a round trip.
+- `python tests/play.py` plays the whole story by itself, from the ferry to the end, and then tries things that were
+  broken once. It takes about a minute.
 - `python tests/fuzz_battle.py` plays random battles.
 - [DESIGN.md](DESIGN.md) holds the plan of the world and the stories. **It gives everything away**, so
   play first.

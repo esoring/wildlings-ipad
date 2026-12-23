@@ -31,7 +31,7 @@ def where(sp, st):
                 name = zone_name(key)
             except KeyError:
                 name = key
-        if key not in st.caves and key not in st.towns and not st.has("dex_all"):
+        if key not in st.caves and key not in st.towns:
             name = "???"
         words = [COND[w] for w in cond.split() if w in COND] if isinstance(cond, str) else [COND[w] for w in cond if w in COND]
         out.append(name + (" (%s)" % ", ".join(words) if words and name != "???" else ""))

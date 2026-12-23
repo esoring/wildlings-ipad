@@ -89,7 +89,6 @@ BIOMES = [
                     (300, 520), (262, 500))),
 ]
 # quarters whose season can be frozen by the Hush
-QUARTER_OF_BIOME = {"spring": 0, "summer": 1, "autumn": 2, "snow": 3, "desert": 1, "ash": 1, "marsh": 0, "centre": 2}
 
 FORESTS = [      # outline, density 0..1
     (_poly((124, 230), (170, 190), (250, 180), (330, 190), (380, 180), (386, 260), (340, 300), (260, 340), (180, 352),

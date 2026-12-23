@@ -7,7 +7,7 @@ import pygame
 from .. import audio, creature_gfx, fx, icons, mapart, people_gfx, places, state, store, ui
 from ..data.region import PLACES, ZONES
 from ..data.species import LEGENDARY, SPECIES
-from ..settings import SCREEN_H, SCREEN_W, TITLE, opt
+from ..settings import SCREEN_W, TITLE, opt
 from ..ui import DIM, EDGE, GOLD, INK, OFF, Scene, text
 
 SCENES = ["meadow0", "coast", "forest1", "meadow2", "city", "snow", "desert", "refrain", "volcano", "sea"]
@@ -169,21 +169,21 @@ class Title(Scene):
     def arrived(self, raw):
         """The file the player picked for an empty place."""
         st = state.State.read(raw, self.fetch)
-        if st:
-            st.save()
+        problem = st.save() if st else "This file is not a saved adventure of Wildlings 3.0."
+        if problem:
+            self.game.push(ui.Dialogue(self.game, problem))
+        else:
             self.look_up()
             self.i = self.fetch - 1
             self.sfx("item")
-        else:
-            self.game.push(ui.Dialogue(self.game, "This file is not a saved adventure of Wildlings 3.0."))
         self.fetch = 0
 
     def copy(self, i):
         j = next(k for k, s in enumerate(self.slots) if s is None)
-        for k in ("slot%d", "slot%d_meta"):
-            raw = store.load(k % (i + 1))
-            if raw:
-                store.save(k % (j + 1), raw)
+        if not all(store.save(k % (j + 1), store.load(k % (i + 1))) for k in ("slot%d", "slot%d_meta")):
+            state.erase(j + 1)
+            self.game.push(ui.Dialogue(self.game, state.NO_ROOM))
+            return
         self.look_up()
         self.i = j
         self.sfx("item")

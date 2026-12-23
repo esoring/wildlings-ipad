@@ -92,7 +92,7 @@ class Act:
         o = self._things.get((x, y))
         if o and o[2] in self.area.map.open and o[0] in CLEAR:
             return None
-        return o or self.living.thing_at(x, y)
+        return o
 
     def is_counter(self, x, y):
         o = self.thing_at(x, y)
@@ -162,7 +162,7 @@ class Act:
         if o and self.use_thing(o, x, y):
             return
         pr = self.prop_tiles.get((x, y))
-        t = self.area.texts.get((x, y)) or pr and pr.text
+        t = self.area.texts.get((x, y)) or pr and pr.text or o and o[0] in LABEL and o[0]
         if t:
             self.read(t, o)
             return

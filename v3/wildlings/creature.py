@@ -7,7 +7,6 @@ from .data.species import SPECIES, LEGENDARY, evo_by_item, evo_by_level, family,
 from .data.traits import ABILITIES, KINDS, MARKS, PERSONALITIES, STATS, TALENT_LEVELS, TALENTS, VOICES, abilities, size_word
 
 STATUS_NAMES = {"burn": "Burned", "poison": "Poisoned", "para": "Paralysed", "sleep": "Asleep", "chill": "Chilled"}
-STATUS_SHORT = {"burn": "BRN", "poison": "PSN", "para": "PAR", "sleep": "SLP", "chill": "CHL"}
 MAX_LEVEL = 100
 RARE_CHANCE = 1 / 420
 _base = {}

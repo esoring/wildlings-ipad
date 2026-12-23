@@ -76,10 +76,6 @@ def block(sp, name):
     return b
 
 
-def loaded(sp, name):
-    return (sp, name) in _blocks
-
-
 def _colours(sp, rare, look):
     pal = palette(sp, rare)
     if look is None:

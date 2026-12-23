@@ -116,33 +116,35 @@
         var SIZES = {{SIZES}}, PACK = "wildlings.apk", MB = 1048576, total = 0, before = -1, since = Date.now();
         for (var f in SIZES) total += SIZES[f];
         function loaded() {
-            var n = window.wlGot;
+            var n = window.wlGot, seen = {};
             performance.getEntriesByType("resource").forEach(function (r) {
                 var name = r.name.split("/").pop();
-                if (r.responseEnd && name !== PACK) n += SIZES[name] || 0;
+                if (r.responseEnd && name !== PACK && !seen[name]) n += seen[name] = SIZES[name] || 0;
             });
             return Math.min(n, total);
         }
-        function reload() { location.reload(); }
         var loading = setInterval(function () {
             var n = loaded(), say = "Loading ...  " + Math.round(n / MB) + " of " + Math.round(total / MB) + " MB", go = false;
             if (n !== before) { before = n; since = Date.now(); }
             if (running()) {
                 clearInterval(loading);
+                history.replaceState(0, "");
                 requestAnimationFrame(function () { requestAnimationFrame(function () {
                     $("wl-load").style.opacity = 0;
                     setTimeout(function () { $("wl-load").remove(); }, 600);
                 }); });
                 return;
             }
-            if (window.wlFailed || Date.now() - since > 60000) {
+            var stuck = window.wlFailed || Date.now() - since > 60000;
+            if (stuck) {
                 say = window.wlFailed ? "The download was interrupted. Tap here to try again." : "This takes unusually long. Tap here to start over.";
-                $("wl-say").onclick = reload;
+                if (window.wlWhy) say += " (" + wlWhy.replace(/https?:\S*\//, "") + ")";
                 go = true;
             } else if (window.wlWait && !(window.MM && MM.UME)) {
                 say = "Press any key or tap to start";
                 go = true;
             } else if (n >= total) say = "Waking up the Wildlings ...";
+            $("wl-say").onclick = stuck ? function () { wlAgain(0); } : null;
             var pc = Math.round(100 * n / total);
             $("wl-say").textContent = say;
             $("wl-say").classList.toggle("wl-go", go);
@@ -291,7 +293,7 @@
         // ---- sound: silent while the page is hidden, and woken again by the next touch or key (iPadOS puts it to sleep) ----
         function sound(on) {
             var c = window.python && python.SDL2 && python.SDL2.audioContext;
-            if (c && on !== (c.state === "running")) c[on ? "resume" : "suspend"]();
+            if (c && on !== (c.state === "running")) c[on ? "resume" : "suspend"]().catch(function () {});       // not allowed right now: the next touch tries again
         }
         document.addEventListener("visibilitychange", function () {
             if (document.hidden) releaseAll();

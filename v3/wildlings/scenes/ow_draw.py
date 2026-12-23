@@ -266,7 +266,6 @@ class Draw:
             if i:
                 x, y = pr.x * TILE + i[4], (pr.y + 1) * TILE + i[5]
                 rows.append(((pr.y + 1) * TILE - 6, 0, [0, x, y, x + i[2], y + i[3], pr.key, self.area.quarter(pr.x, pr.y), i, (pr.x, pr.y)]))
-        rows += self.living.sprites()
         for q in self.everybody():
             if q.hidden:
                 continue

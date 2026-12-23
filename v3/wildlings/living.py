@@ -37,16 +37,12 @@ SWARMS = ["Chimlet", "Trillet", "Lumimote", "Skimmerix", "Glimmlet", "Sphinkit",
 LOOT = {"FIRE": "Volcano Ash", "WATER": "Seashell", "GRASS": "River Herb", "VOLT": "Old Gear", "STONE": "Smooth Stone", "EARTH": "Smooth Stone", "GALE": "Bright Feather", "FROST": "Crystal Splinter", "BUG": "Silk Thread",
         "TOXIC": "Mushroom", "BRAWL": "Iron Scrap", "METAL": "Iron Scrap", "SHADE": "Glow Moss", "MYSTIC": "Star Sand", "SPIRIT": "Glow Moss", "DRAKE": "Amber", "NORMAL": "Soft Fluff"}
 BERRIES = ["Blushberry", "Moonplum", "Bitter Nut", "Pepperroot", "Wild Honey"]
-WET = ("rain", "storm", "snow", "sand", "ash")
+WET = ("rain", "storm", "sand", "ash")
 DECO = {0: ["flowerbed:0", "flowerbed:0", "banner:0"], 1: ["lantern:0", "banner:1", "planter:0"], 2: ["pumpkin:0", "pumpkin:1", "haystack:0"], 3: ["snowman:0", "snowman:1", "lantern:0"]}
 
 
 def rank(n):
     return sum(n >= r for r in RANKS) - 1
-
-
-def rank_name(faction, n):
-    return RANK_NAMES[faction][rank(n)]
 
 
 _umbrellas = {}
@@ -86,7 +82,6 @@ class Living:
         self.walk_t = 6.0
         self.sniffed = set()
         self.check_t = 1.0
-        self.deco_for = None
 
     # ------------------------------------------------------------------ people
     def here(self, f):
@@ -94,12 +89,17 @@ class Living:
         from .story import holds
         return holds(self.st, f.get("if"))
 
+    def rough_at(self, spot):
+        """Bad weather there? The answer is the same wherever the player is, also indoors."""
+        a, st, xy = places.area("world"), self.st, places.outside(*spot)
+        return clock.weather(a.climate(*xy), st.clock, st.forced_weather or st.events.get("weather"), self.ow.seasons[a.quarter(*xy)]) in WET
+
     def spot_of(self, f):
         """(map, x, y, facing, wander) for the hour and the weather."""
         sp = f["spots"]
         ph = self.st.phase
         order = {"dawn": ("dawn", "day"), "day": ("day",), "dusk": ("dusk", "day"), "night": ("night", "dusk", "day")}[ph]
-        if "wet" in sp and self.ow.weather in WET and self.ow.area is not None and self.ow.area.outdoor and self.ow.weather != "snow":
+        if "wet" in sp and self.rough_at(places.spot(next(iter(sp.values()))[0])):
             order = ("wet",) + order
         for k in order:
             if k in sp:
@@ -260,10 +260,6 @@ class Living:
             return "festival"
         return None
 
-    def calm_place(self):
-        """No wild ones here (story)."""
-        return self.st.has("calm")
-
     # ------------------------------------------------------------------ doors
     def locked(self, n, door):
         """Why a door will not open, or None."""
@@ -323,7 +319,7 @@ class Living:
         ow, p = self.ow, self.ow.partner
         if not p or p.hidden:
             return
-        r = 5 if p.c.ability == "Treasure Nose" else 3
+        r = 5 if p.c.ability == "Treasure Nose" or self.st.companion == "pip" else 3
         for d in ow.drops:
             if d.hidden and d.id not in self.sniffed and abs(d.x - x) + abs(d.y - y) <= r:
                 self.sniffed.add(d.id)
@@ -537,6 +533,9 @@ class Living:
         c = self.st.companion
         if c and r != "run":
             self.st.friends[c] = self.st.friends.get(c, 0) + 1
+            if c == "orrin":
+                for m in self.st.party:
+                    m.add_bond(1)
 
     def promoted(self, who, n):
         st = self.st
@@ -724,9 +723,6 @@ class Living:
                 u = max(0.0, t - i * 0.022)
                 fx.add_glow(surf, x + u * 420, y + u * 150, max(3, 9 - i), (170 - i * 17, 170 - i * 17, 150 - i * 14))
 
-    def sprites(self):
-        return []
-
     def frame_of(self, key, tile):
         """Picture number of things that show a state."""
         k = key.split(":")[0]
@@ -768,9 +764,6 @@ class Living:
                 x += 80
 
     # ------------------------------------------------------------------ things
-    def thing_at(self, x, y):
-        return None
-
     def use(self, k, key, at):
         """Objects with a special use here. True if handled."""
         ow = self.ow
@@ -1049,4 +1042,4 @@ def town_slots(t):
     return out
 
 
-__all__ = ["Living", "Drop", "ITEMS", "rank", "rank_name", "FACTIONS", "RANKS", "RANK_NAMES", "WARDEN_LINES", "FESTIVALS"]
+__all__ = ["Living", "Drop", "ITEMS", "rank", "FACTIONS", "RANKS", "RANK_NAMES", "WARDEN_LINES", "FESTIVALS"]

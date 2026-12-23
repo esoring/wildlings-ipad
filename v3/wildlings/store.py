@@ -6,7 +6,6 @@ WEB = sys.platform == "emscripten"
 PREFIX = "wildlings3_"
 FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "saves")
 memory = {}              # last resort when the browser blocks its storage
-problem = ""
 
 
 def _web():
@@ -36,7 +35,6 @@ def load(key):
 
 def save(key, value):
     """Returns False when it could only be kept for this visit."""
-    global problem
     memory[key] = value
     try:
         if WEB:
@@ -47,10 +45,8 @@ def save(key, value):
             with open(tmp, "w", encoding="utf-8") as f:
                 f.write(value)
             os.replace(tmp, _path(key))
-        problem = ""
         return True
-    except Exception as e:
-        problem = str(e)
+    except Exception:
         return False
 
 

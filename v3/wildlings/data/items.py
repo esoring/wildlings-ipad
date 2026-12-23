@@ -155,8 +155,6 @@ for _n, _d in (
     _i("Key", _n, "key", 0, _d)
 
 ORDER = {n: i for i, n in enumerate(ITEMS)}
-CATCH_ORBS = [n for n, d in ITEMS.items() if d["kind"] == "orb"]
-CHARM_OF = {d["type"]: n for n, d in ITEMS.items() if d["kind"] == "held" and "type" in d}
 
 # ---------------------------------------------------------------- shops: stock grows with the Chimes you have earned
 BASIC = [(0, "Bond Orb"), (0, "Honey Drop"), (0, "Sunpetal Tea"), (1, "Glow Orb"), (1, "Honeycomb"), (1, "Waking Bell"), (2, "Calm Spray"), (2, "Breath Mint"),
@@ -182,4 +180,6 @@ def stock(place, chimes):
 
 def sell_price(name):
     d = ITEMS[name]
+    if d["kind"] == "dish":
+        return 0                             # cooked in a minute from cheap things: that would be money without end
     return d["price"] if d["kind"] == "treasure" else d["price"] // 2

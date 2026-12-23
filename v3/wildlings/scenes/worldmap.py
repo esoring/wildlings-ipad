@@ -231,8 +231,6 @@ class WorldMap(Scene):
             return "You need a glider to travel through the air."
         if not (ow.area.kind == "world" or ow.area.outdoor and ow.area.name != "ferry"):
             return "You can only take off under the open sky."
-        if ow.living.calm_place() or self.st.has("no_fly"):
-            return "Not now. Something is going on here."
         return None
 
     def press(self):

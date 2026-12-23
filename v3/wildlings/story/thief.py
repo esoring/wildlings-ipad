@@ -1290,4 +1290,4 @@ def a8_vault(s):
     ow.new_friend()
     s.sfx("quest_done")
     yield from s.tell("*Pip* now fights with Rubato's team. You can invite her whenever you like.|Behind the round door a staircase leads into the deep: the *Undersong*. Nobody knows how far down it goes.")
-    st.letters.append([clock.day_number(st.clock), "Mr. Quill", "Dear {player}, my daughter has told me everything. I have to admit something: I knew it. She climbs out of the window at night. I oil the hinges. Thank you for looking after her. And for my mother's name. - H. Quill", "Shining Star", 1])
+    st.letters.append([clock.day_number(st.clock), "Mr. Quill", "My daughter has told me everything. I have to admit something: I knew it. She climbs out of the window at night. I oil the hinges. Thank you for looking after her. And for my mother's name.", "Shining Star", 1])

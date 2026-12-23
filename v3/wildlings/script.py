@@ -4,7 +4,7 @@ from .actors import RUN, Critter, Person, Prop
 from .creature import Creature
 from .data.cast import look_of, name_of
 from .data.items import ITEMS
-from .settings import DIRS, OPPOSITE
+from .settings import DIRS
 
 
 class Stage:
@@ -390,10 +390,6 @@ class Stage:
     def take(self, item, n=1):
         return self.st.use_item(item, n)
 
-    def heal(self):
-        self.st.heal_party()
-        self.game.sfx("heal")
-
     def gift(self, species, level=5, rare=False, nickname=None, mark="", ask=True):
         """A Wildling joins the player."""
         c = Creature(species, level, rare=rare)
@@ -421,7 +417,6 @@ class Stage:
         ow, st = self.ow, self.st
         while True:
             fresh = [encounters.copy_team(t) for t in foes]
-            snap = [(c, c.hp, c.status, [m["pp"] for m in c.moves]) for c in st.party]
             box = []
             ow.fight(fresh, friends, box.append, size=size, backdrop=backdrop, music=music, before=before, after=after, coins=coins, can_run=False, story=True, **kw)
             r = yield from self.until(box)
@@ -429,11 +424,7 @@ class Stage:
                 if r == "lose":
                     st.heal_party()
                 return r
-            for c, hp, status, pp in snap:
-                c.hp, c.status = c.max_hp, None
-                for m in c.moves:
-                    m["pp"] = max(m["pp"], 1)
-                c.heal_full()
+            st.heal_party()
             i = yield from self.tell("Your team catches its breath. Nothing is lost yet.", choices=["Try again", "Change the team first", "Come back later"])
             if i == 1:
                 from .scenes.menu import TeamScreen
@@ -475,8 +466,4 @@ class Stage:
         self.ow.add_rep(faction, n)
 
 
-def opposite(d):
-    return OPPOSITE[d]
-
-
-__all__ = ["Stage", "RUN", "opposite"]
+__all__ = ["Stage", "RUN"]

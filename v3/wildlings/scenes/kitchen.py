@@ -223,6 +223,7 @@ class Experiment(Scene):
         for d, need in cooking.RECIPES.items():
             if set(need) == set(self.pot):
                 got = d
+        near = any(set(self.pot) < set(need) for need in cooking.RECIPES.values())
         for n in self.pot:
             st.use_item(n)
         self.pot = []
@@ -241,7 +242,6 @@ class Experiment(Scene):
             for c in st.party:
                 if not c.fainted:
                     c.hp = min(c.max_hp, c.hp + 20)
-            near = max(len(set(need) & set(self.pot)) for need in cooking.RECIPES.values()) if self.pot else 0
             self.game.push(ui.Dialogue(self.game, "Hm. It is... edible. Your team eats it out of politeness and gets 20 HP back." + (" Something was missing." if near else "")))
 
     def draw(self, surf):
